@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="voy_bg">#121212</color>
+    <color name="voy_panel">#1E1E1E</color>
+    <color name="voy_accent">#7289DA</color>
+    <color name="voy_icon_background">#3B558A</color>
+</resources>
