@@ -14,6 +14,6 @@ npm start
 
 ## Android
 
-Готовый APK: [`releases/VOY-3.3.apk`](releases/VOY-3.3.apk).
+Готовый APK: [`releases/VOY.apk`](releases/VOY.apk).
 Инструкция по установке, подключению к серверу и сборке:
 [`android/README.md`](android/README.md).

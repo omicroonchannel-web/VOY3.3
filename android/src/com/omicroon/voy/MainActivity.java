@@ -379,7 +379,7 @@ public class MainActivity extends Activity {
         panel.addView(cancelButton, cancelParams);
 
         TextView footer = new TextView(this);
-        footer.setText("VOY 3.3 · Android");
+        footer.setText("VOY");
         footer.setTextColor(COLOR_MUTED);
         footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         footer.setGravity(Gravity.CENTER);

@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 $androidDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoDir = Split-Path -Parent $androidDir
 if (-not $Output) {
-    $Output = Join-Path $repoDir "releases\VOY-3.3.apk"
+    $Output = Join-Path $repoDir "releases\VOY.apk"
 }
 $Output = [System.IO.Path]::GetFullPath($Output)
 
@@ -107,7 +107,7 @@ $baseApk = Join-Path $buildDir "base-unsigned.apk"
 $classesJar = Join-Path $buildDir "classes.jar"
 $dexDir = Join-Path $buildDir "dex"
 $alignedApk = Join-Path $buildDir "base-aligned.apk"
-$signedApk = Join-Path $buildDir "VOY-3.3-signed.apk"
+$signedApk = Join-Path $buildDir "VOY-signed.apk"
 
 Write-Host "[1/6] Компиляция ресурсов..."
 Invoke-BuildTool "aapt2 compile" { & $aapt2 compile --dir $resDir -o $compiledResources }
