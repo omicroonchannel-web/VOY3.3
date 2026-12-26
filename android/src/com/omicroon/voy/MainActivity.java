@@ -51,7 +51,7 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final String PREFS = "voy_prefs";
     private static final String KEY_SERVER = "server_url";
-    private static final String DEFAULT_SERVER = "http://92.248.230.50:3000";
+    private static final String DEFAULT_SERVER = ServerPolicy.OFFICIAL_SERVER;
     private static final int FILE_CHOOSER_REQUEST = 4101;
 
     private static final int COLOR_BG = 0xFF121212;
@@ -92,8 +92,21 @@ public class MainActivity extends Activity {
 
         String saved = prefs.getString(KEY_SERVER, "");
         if (saved != null && !saved.trim().isEmpty()) {
-            currentServer = saved;
-            loadServer(saved);
+            try {
+                String normalized = normalizeServerUrl(saved);
+                if (ServerPolicy.isAllowed(normalized)) {
+                    currentServer = normalized;
+                    loadServer(normalized);
+                } else {
+                    showSetup("Сохранённый сервер не входит в белый список. Укажите официальный сервер VOY.", false);
+                    urlInput.setText(DEFAULT_SERVER);
+                    urlInput.setSelection(urlInput.getText().length());
+                }
+            } catch (IllegalArgumentException e) {
+                showSetup(e.getMessage(), false);
+                urlInput.setText(DEFAULT_SERVER);
+                urlInput.setSelection(urlInput.getText().length());
+            }
         } else {
             showSetup(null, false);
             urlInput.setText(DEFAULT_SERVER);
@@ -530,6 +543,14 @@ public class MainActivity extends Activity {
         if (scheme == null) return false;
         scheme = scheme.toLowerCase(Locale.ROOT);
         if (scheme.equals("http") || scheme.equals("https")) {
+            if (!ServerPolicy.isAllowed(uri.toString())) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception e) {
+                    Toast.makeText(this, "Не удалось открыть ссылку", Toast.LENGTH_SHORT).show();
+                }
+                return true;
+            }
             return false;
         }
         try {
@@ -574,6 +595,11 @@ public class MainActivity extends Activity {
             setupError.setVisibility(View.VISIBLE);
             return;
         }
+        if (!ServerPolicy.isAllowed(server)) {
+            setupError.setText("Этот сервер не входит в белый список. Официальный сервер: " + ServerPolicy.OFFICIAL_SERVER);
+            setupError.setVisibility(View.VISIBLE);
+            return;
+        }
         setupError.setVisibility(View.GONE);
         currentServer = server;
         prefs.edit().putString(KEY_SERVER, currentServer).apply();
@@ -612,6 +638,12 @@ public class MainActivity extends Activity {
     }
 
     private void loadServer(String server) {
+        if (!ServerPolicy.isAllowed(server)) {
+            showSetup("Этот сервер не входит в белый список. Официальный сервер: " + ServerPolicy.OFFICIAL_SERVER, false);
+            urlInput.setText(DEFAULT_SERVER);
+            urlInput.setSelection(urlInput.getText().length());
+            return;
+        }
         pageLoadFailed = false;
         showWeb();
         webView.loadUrl(server);

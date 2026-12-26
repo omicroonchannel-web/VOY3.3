@@ -29,6 +29,18 @@ init('sites.json', {});
 init('pages.json', {});
 init('zones.json', ['orm', 'omic', 'ogh']);
 init('sessions.json', {});
+init('reads.json', {});
+init('preferences.json', {});
+init('translations.json', {});
+
+let SUPPORTED_LANGUAGES = [];
+try {
+    SUPPORTED_LANGUAGES = JSON.parse(fs.readFileSync(path.join(__dirname, 'languages.json'), 'utf8'));
+} catch (e) {}
+if (!Array.isArray(SUPPORTED_LANGUAGES) || !SUPPORTED_LANGUAGES.length) {
+    SUPPORTED_LANGUAGES = [{ code: 'ru', name: 'русский' }, { code: 'en', name: 'английский' }];
+}
+const SUPPORTED_LANGUAGE_CODES = new Set(SUPPORTED_LANGUAGES.map(l => l.code));
 const readPagesStore = () => {
     const pages = read('pages.json');
     if(pages && !Array.isArray(pages) && typeof pages === 'object' && Object.keys(pages).length) return pages;
@@ -103,6 +115,192 @@ const revokeSession = (rawToken) => {
     if(sessions && typeof sessions === 'object' && !Array.isArray(sessions) && sessions[token]) {
         delete sessions[token];
         write('sessions.json', sessions);
+    }
+};
+
+// --- Настройки пользователей и перевод интерфейса ---
+const readPreferences = () => {
+    const prefs = read('preferences.json');
+    return (prefs && typeof prefs === 'object' && !Array.isArray(prefs)) ? prefs : {};
+};
+
+const getUserLanguage = (username) => {
+    const language = readPreferences()[username]?.language;
+    return SUPPORTED_LANGUAGE_CODES.has(language) ? language : 'ru';
+};
+
+const setUserLanguage = (username, language) => {
+    const prefs = readPreferences();
+    prefs[username] = { ...(prefs[username] || {}), language };
+    write('preferences.json', prefs);
+};
+
+const translateText = async (language, text) => {
+    const source = String(text || '').trim();
+    if(!source) return '';
+    if(language === 'ru') return source;
+    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&dt=t&tl=' +
+        encodeURIComponent(language) + '&q=' + encodeURIComponent(source);
+    // Встроенный fetch (Node 18+) проходит фильтр Google лучше, чем node-fetch v2.
+    const transport = globalThis.fetch || fetch;
+    const response = await transport(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if(!response.ok) throw new Error('translate HTTP ' + response.status);
+    const data = await response.json();
+    if(!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('translate: неожиданный ответ');
+    return data[0].map(segment => segment && segment[0] ? segment[0] : '').join('').trim();
+};
+
+const translateBatch = async (language, texts) => {
+    const result = new Array(texts.length).fill('');
+    const labelled = texts.map((text, index) => `[[[${index}]]] ${text}`).join('\n');
+    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&dt=t&tl=' +
+        encodeURIComponent(language) + '&q=' + encodeURIComponent(labelled);
+    const transport = globalThis.fetch || fetch;
+    const response = await transport(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if(!response.ok) throw new Error('translate HTTP ' + response.status);
+    const data = await response.json();
+    if(!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('translate: неожиданный ответ');
+    const joined = data[0].map(segment => segment && segment[0] ? segment[0] : '').join('');
+    const markerRe = /\[\[\[(\d+)\]\]\]\s*([\s\S]*?)(?=\r?\n?\[\[\[\d+\]\]\]|$)/g;
+    let match;
+    while((match = markerRe.exec(joined))) {
+        const index = Number(match[1]);
+        if(index >= 0 && index < texts.length) result[index] = match[2].trim();
+    }
+    // Если пакетный ответ неполный — переводим оставшиеся строки по одной.
+    for(let i = 0; i < texts.length; i++) {
+        if(!result[i]) result[i] = await translateText(language, texts[i]);
+    }
+    return result;
+};
+
+const getTranslations = async (language, rawTexts) => {
+    const texts = [...new Set((Array.isArray(rawTexts) ? rawTexts : [])
+        .map(text => String(text || '').trim())
+        .filter(Boolean))];
+    if(language === 'ru') {
+        const own = {};
+        for(const text of texts) own[text] = text;
+        return own;
+    }
+    const all = read('translations.json');
+    const cache = (all && typeof all === 'object' && !Array.isArray(all)) ? all : {};
+    if(!cache[language] || typeof cache[language] !== 'object' || Array.isArray(cache[language])) cache[language] = {};
+    const bucket = cache[language];
+    const missing = texts.filter(text => !Object.prototype.hasOwnProperty.call(bucket, text));
+    let changed = false;
+    for(let i = 0; i < missing.length; i += 20) {
+        const chunk = missing.slice(i, i + 20);
+        let translated;
+        try {
+            translated = await translateBatch(language, chunk);
+        } catch (e) {
+            // Фолбэк по одному запросу, если пакет не прошёл.
+            translated = [];
+            for(const text of chunk) translated.push(await translateText(language, text));
+        }
+        chunk.forEach((text, index) => {
+            if(translated[index]) {
+                bucket[text] = translated[index];
+                changed = true;
+            }
+        });
+    }
+    if(changed) write('translations.json', cache);
+    const own = {};
+    for(const text of texts) own[text] = bucket[text] || text;
+    return own;
+};
+
+// --- Прочитанные и новые сообщения ---
+const loadReads = () => {
+    const raw = read('reads.json');
+    return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+};
+
+const getLastMessageId = (room) => {
+    const msgs = Array.isArray(room && room.msgs) ? room.msgs : [];
+    const last = msgs[msgs.length - 1];
+    const id = Number(last && last.id);
+    return Number.isFinite(id) ? id : 0;
+};
+
+const getAllUsernames = () => {
+    const names = new Set();
+    for(const user of read('users.json')) {
+        if(user && user.username) names.add(user.username);
+    }
+    names.add(ADMIN_LOGIN);
+    return [...names];
+};
+
+const canSeeRoom = (room, username) => {
+    if(!room || room.hidden) return false;
+    if(room.isDm && !(room.participants || []).includes(username)) return false;
+    if(room.isClan && !(room.participants || []).includes(username)) return false;
+    return true;
+};
+
+const ensureReadBaseline = (username) => {
+    const reads = loadReads();
+    if(!reads[username] || typeof reads[username] !== 'object' || Array.isArray(reads[username])) reads[username] = {};
+    let changed = false;
+    for(const room of Object.values(read('rooms.json'))) {
+        if(!canSeeRoom(room, username)) continue;
+        if(!Object.prototype.hasOwnProperty.call(reads[username], room.id)) {
+            reads[username][room.id] = getLastMessageId(room);
+            changed = true;
+        }
+    }
+    if(changed) write('reads.json', reads);
+};
+
+const ensureRoomBaselines = (room) => {
+    const reads = loadReads();
+    const baseline = getLastMessageId(room);
+    let changed = false;
+    for(const username of getAllUsernames()) {
+        if(!canSeeRoom(room, username)) continue;
+        if(!reads[username] || typeof reads[username] !== 'object' || Array.isArray(reads[username])) reads[username] = {};
+        if(!Object.prototype.hasOwnProperty.call(reads[username], room.id)) {
+            reads[username][room.id] = baseline;
+            changed = true;
+        }
+    }
+    if(changed) write('reads.json', reads);
+};
+
+const getUserUnreadCounts = (username) => {
+    const reads = loadReads();
+    const state = reads[username];
+    const counts = {};
+    if(!state || typeof state !== 'object') return counts;
+    for(const room of Object.values(read('rooms.json'))) {
+        if(!canSeeRoom(room, username)) continue;
+        if(!Object.prototype.hasOwnProperty.call(state, room.id)) continue;
+        const lastRead = Number(state[room.id]) || 0;
+        let count = 0;
+        for(const message of (Array.isArray(room.msgs) ? room.msgs : [])) {
+            if(Number(message.id) > lastRead && message.user !== username) count++;
+        }
+        if(count > 0) counts[room.id] = count;
+    }
+    return counts;
+};
+
+const emitUnreadCountsToUser = (username) => {
+    if(!username) return;
+    const counts = getUserUnreadCounts(username);
+    for(const client of io.sockets.sockets.values()) {
+        if(client.data && client.data.username === username) client.emit('unread_counts', counts);
+    }
+};
+
+const emitUnreadCountsToAll = () => {
+    for(const client of io.sockets.sockets.values()) {
+        if(client.data && client.data.username) {
+            client.emit('unread_counts', getUserUnreadCounts(client.data.username));
+        }
     }
 };
 
@@ -263,6 +461,28 @@ app.get('/pages/index', (req, res) => {
 
 
 // Endpoint для внешних скриптов (например, bash) чтобы наградить пользователя ъмънами
+app.get('/api/i18n/languages', (req, res) => {
+    res.json({ ok: true, default: 'ru', languages: SUPPORTED_LANGUAGES });
+});
+
+app.post('/api/i18n/translate', async (req, res) => {
+    const language = String(req.body?.lang || '').trim();
+    if(!SUPPORTED_LANGUAGE_CODES.has(language)) {
+        return res.status(400).json({ ok: false, error: 'Неподдерживаемый язык.' });
+    }
+    if(!Array.isArray(req.body?.texts)) {
+        return res.status(400).json({ ok: false, error: 'Не передан список строк.' });
+    }
+    const texts = req.body.texts.slice(0, 250).map(text => String(text || '').slice(0, 1000));
+    try {
+        const translations = await getTranslations(language, texts);
+        return res.json({ ok: true, language, translations });
+    } catch (e) {
+        console.error('Translation failed:', e.message);
+        return res.status(502).json({ ok: false, error: 'Сервис перевода временно недоступен.' });
+    }
+});
+
 app.post('/reward', (req, res) => {
     const { secret, username, amount, note } = req.body || {};
     if (secret !== REWARD_SECRET) return res.status(403).json({ error: 'forbidden' });
@@ -628,6 +848,7 @@ io.on('connection', (socket) => {
     const emitCurrentAuth = () => {
         const safeUser = { ...me, isAdmin, sessionToken: socket.data.sessionToken || null };
         delete safeUser.password;
+        safeUser.language = getUserLanguage(me.username);
         socket.emit('auth_ok', safeUser);
     };
 
@@ -637,12 +858,14 @@ io.on('connection', (socket) => {
         socket.data.username = me.username;
         socket.data.isAdmin = isAdmin;
         socket.data.sessionToken = sessionToken;
+        ensureReadBaseline(me.username);
         emitCurrentAuth();
         const rooms = read('rooms.json');
         emitRoomsToSocket(socket, rooms);
         socket.emit('update_dms', getUserDMs(rooms, me.username));
         socket.emit('clan_self', getSelfClan(me.username));
         socket.emit('clans_list', getClansSummary());
+        socket.emit('unread_counts', getUserUnreadCounts(me.username));
         socket.join('lobby');
     };
 
@@ -720,6 +943,19 @@ io.on('connection', (socket) => {
         socket.leave('lobby');
     });
 
+    socket.on('set_language', (rawLanguage, ack) => {
+        const reply = (data) => { if(typeof ack === 'function') ack(data); };
+        if(!me) return reply({ ok: false, error: 'Требуется вход.' });
+        const language = String(rawLanguage || '').trim();
+        if(!SUPPORTED_LANGUAGE_CODES.has(language)) {
+            return reply({ ok: false, error: 'Этот язык не поддерживается.' });
+        }
+        setUserLanguage(me.username, language);
+        me.language = language;
+        reply({ ok: true, language });
+        socket.emit('language_changed', { ok: true, language });
+    });
+
     // --- Rooms & DMs ---
 
     broadcastCurfewState();
@@ -738,6 +974,7 @@ io.on('connection', (socket) => {
             avatar: r[id]?.avatar || null
         };
         write('rooms.json', r); 
+        ensureRoomBaselines(r[id]);
         emitRoomsToAll(r);
         if(isClosed) socket.emit('alert', 'Токен группы: v' + token + 'r');
     });
@@ -758,6 +995,7 @@ io.on('connection', (socket) => {
                 admins: []
             };
             write('rooms.json', rooms);
+            ensureRoomBaselines(rooms[dmId]);
         }
         
         // Отправляем ID комнаты инициатору, чтобы он сразу вошел
@@ -785,6 +1023,7 @@ io.on('connection', (socket) => {
             delete rooms[roomId];
             write('rooms.json', rooms);
             emitRoomsToAll(rooms);
+            emitUnreadCountsToAll();
             io.to(roomId).emit('room_closed'); 
         }
     });
@@ -855,6 +1094,9 @@ io.on('connection', (socket) => {
             const other = r.participants.find(u => u !== me.username) || me.username;
             data.title = other;
         }
+        const reads = loadReads();
+        const userReads = reads[me.username] || {};
+        data.lastReadId = Object.prototype.hasOwnProperty.call(userReads, r.id) ? Number(userReads[r.id]) || 0 : 0;
         socket.emit('room_history', data);
     });
 
@@ -1026,6 +1268,9 @@ io.on('connection', (socket) => {
         if(!Array.isArray(r.msgs)) r.msgs = [];
         if(!Array.isArray(r.bannedWords)) r.bannedWords = [];
         if(!Array.isArray(r.admins)) r.admins = [];
+        // Для новых комнат фиксируем точку отсчёта до появления этого сообщения.
+        ensureRoomBaselines(r);
+        setTimeout(() => emitUnreadCountsToAll(), 0);
 
         // Во время комендантского часа ограничиваем исходящий пользовательский трафик.
         if (isCurfewActive()) {
@@ -1266,6 +1511,7 @@ io.on('connection', (socket) => {
                         io.to(d.roomId).emit('new_msg', botMsg);
                     }
                 }
+                emitUnreadCountsToAll();
             }, 500);
         }
         
@@ -1276,6 +1522,26 @@ io.on('connection', (socket) => {
                 // Но так как у нас нет маппинга юзер->сокет, полагаемся на refresh при входе или ручном обновлении
                 // Для MVP: просто ничего не делаем, история обновится сама у тех кто внутри.
             });
+        }
+    });
+
+    socket.on('mark_read', (payload) => {
+        if(!me) return;
+        const roomId = String(payload?.roomId || '');
+        const room = read('rooms.json')[roomId];
+        if(!room) return;
+        if(room.isDm && !(room.participants || []).includes(me.username) && !isAdmin) return;
+        if(room.isClan && !(room.participants || []).includes(me.username) && !isAdmin) return;
+        const latest = getLastMessageId(room);
+        const requested = Number(payload?.lastMessageId);
+        const target = (Number.isFinite(requested) && requested > 0) ? Math.min(requested, latest) : latest;
+        const reads = loadReads();
+        if(!reads[me.username] || typeof reads[me.username] !== 'object' || Array.isArray(reads[me.username])) reads[me.username] = {};
+        const previous = Number(reads[me.username][roomId]) || 0;
+        if(target > previous) {
+            reads[me.username][roomId] = target;
+            write('reads.json', reads);
+            emitUnreadCountsToUser(me.username);
         }
     });
 
@@ -1299,6 +1565,7 @@ io.on('connection', (socket) => {
             if(r.pinned && r.pinned.id == d.msgId) r.pinned = null;
             write('rooms.json', rooms); io.to(d.roomId).emit('msg_deleted', d.msgId);
             if(!r.pinned) io.to(d.roomId).emit('update_pin', null);
+            emitUnreadCountsToAll();
         }
     });
 
@@ -1547,6 +1814,7 @@ io.on('connection', (socket) => {
             admins: []
         };
         write('rooms.json', rooms);
+        ensureRoomBaselines(rooms[clanRoomId]);
 
         // обновляем пользователя
         const users = read('users.json');

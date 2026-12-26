@@ -51,6 +51,71 @@
         .list-section.active-list { display: block; }
 
         a { color: var(--primary); text-decoration: none; }
+
+        /* Адаптивная вёрстка и индикаторы новых сообщений */
+        html { -webkit-text-size-adjust: 100%; }
+        body { height: 100vh; height: 100dvh; overflow: hidden; min-height: 0; }
+        #app { height: 100%; min-height: 0; overflow: hidden; }
+        .screen { min-height: 0; }
+        .header { flex-shrink: 0; }
+        .header > b { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+        .tabs { flex-shrink: 0; }
+        .msgs-area, .list-section { min-height: 0; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        #msgs-cont { overflow-x: hidden; }
+        .lobby-user { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .lobby-actions { display: flex; align-items: center; gap: 5px; }
+        .lobby-actions .btn-small { margin: 0; }
+        .row > button { flex-shrink: 0; white-space: nowrap; }
+        #chat-title { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #m-in { flex: 1 1 auto; min-width: 0; }
+        .tab { white-space: nowrap; }
+        .tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 3px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.72em; font-weight: 700; vertical-align: middle; }
+        .unread-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 0.78em; font-weight: 700; line-height: 1; flex: 0 0 auto; }
+        .room-main { flex: 1 1 auto; min-width: 0; }
+        .room-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+        .room-meta { font-size: 0.8em; opacity: 0.65; overflow-wrap: anywhere; }
+        .unread-divider { align-self: stretch; display: flex; align-items: center; gap: 8px; color: var(--primary); font-size: 0.78em; font-weight: 700; margin: 3px 0; }
+        .unread-divider::before, .unread-divider::after { content: ""; flex: 1; height: 1px; background: var(--primary); opacity: 0.55; }
+        .msg, .user-card, summary, .list-section { overflow-wrap: anywhere; }
+        .msg-tools { flex-wrap: wrap; }
+
+        @media (max-width: 520px) {
+            #app { max-width: none; border-left: 0; border-right: 0; }
+            .header { padding: 8px 10px; gap: 8px; }
+            #scr-lobby .header { flex-wrap: wrap; gap: 6px; align-items: center; }
+            #scr-lobby .header > button, .lobby-actions button { margin: 0; }
+            .lobby-user { flex: 1 1 120px; flex-wrap: wrap; gap: 2px 8px; }
+            #my-nick-disp { display: inline-block; max-width: 44vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+            .lobby-actions { flex: 1 0 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+            .lobby-actions .btn-small { min-height: 36px; padding: 6px 4px; font-size: 12px; line-height: 1.15; white-space: normal; text-align: center; }
+            #curfew-indicator { order: 5; flex: 1 0 100%; }
+            .search-panel { padding: 8px 10px !important; }
+            .tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+            .tabs::-webkit-scrollbar { display: none; }
+            .tab { flex: 0 0 auto; padding: 10px 12px; font-size: 14px; }
+            .list-section { padding: 8px 10px; }
+            input, textarea, select { font-size: 16px; }
+            .row { min-width: 0; }
+            .row input { min-width: 0; }
+            #list-pages .pages-meta-row { flex-direction: column; gap: 4px; }
+            #list-pages .pages-meta-row input { margin: 0; }
+            #pages-publish-btn { min-height: 40px; padding: 8px 10px; line-height: 1.15; white-space: normal; }
+            #chat-input-bar { padding: 8px !important; gap: 6px !important; align-items: flex-end !important; padding-bottom: max(8px, env(safe-area-inset-bottom)) !important; }
+            #chat-input-bar > button, #chat-input-bar > label { flex: 0 0 auto; margin: 0; padding: 9px 10px; }
+            #m-in { flex: 1 1 0; min-width: 0; height: 58px !important; padding: 10px; resize: none; }
+            .msg { max-width: 92%; }
+            .msg-tools { opacity: 0.85; }
+            .btn-small { min-height: 34px; }
+            #scr-profile > div, #scr-neo > div, #scr-clans > div { padding-left: 12px !important; padding-right: 12px !important; }
+            #scr-auth { padding: 22px !important; }
+            #scr-auth h1 { font-size: 1.55em; }
+        }
+
+        @media (max-width: 360px) {
+            .voy-logo { display: none; }
+            .tab { padding-left: 10px; padding-right: 10px; font-size: 13px; }
+            .lobby-actions .btn-small { font-size: 11px; }
+        }
     </style>
 </head>
 <body>
@@ -73,7 +138,7 @@
             <textarea id="item-desc" placeholder="Описание (опционально)" style="height:60px"></textarea>
             <div style="display:flex; gap:8px; margin-top:8px;"><button onclick="createItem()">Создать товар</button><button onclick="socket.emit('list_items')" class="btn-small">Обновить</button></div>
             <hr style="border-color:var(--border); margin:12px 0">
-            <div id="shop-list"></div>
+            <div id="shop-list" data-no-i18n></div>
         </div>
     </div>
 
@@ -81,44 +146,46 @@
         <div class="header">
             <img src="/VOY.png" alt="VOY" class="voy-logo">
             <img id="my-ava-mini" class="ava" onclick="show('scr-profile')">
-            <div style="flex:1; display:flex; align-items:center; gap:10px">
-                <div><b id="my-nick-disp">Пользователь</b> <span id="admin-tag" style="display:none" class="badge-admin">АДМИН</span></div>
-                <div style="font-size:0.9em; opacity:0.9">Ъмън: <b id="my-balance">0</b></div>
-                <button class="btn-small" onclick="openShop()">Магазин</button>
+            <div class="lobby-user">
+                <div class="lobby-name"><b id="my-nick-disp" data-no-i18n>Пользователь</b> <span id="admin-tag" style="display:none" class="badge-admin">АДМИН</span></div>
+                <div class="lobby-balance" style="font-size:0.9em; opacity:0.9">Ъмън: <b id="my-balance" data-no-i18n>0</b></div>
             </div>
             <div id="curfew-indicator" style="font-size:0.7em; padding:2px 6px; border-radius:6px; background:#8e44ad; color:#fff; display:none; text-align:center;">
                 КОМЕНДАНТСКИЙ ЧАС
             </div>
-            <button class="btn-small" onclick="show('scr-clans')">КЛАНЫ</button>
-            <button class="btn-small" onclick="show('scr-neo')">НЕО</button>
-            <button class="btn-small" onclick="socket.emit('refresh_lists')">↻</button>
+            <div class="lobby-actions">
+                <button class="btn-small" onclick="openShop()">Магазин</button>
+                <button class="btn-small" onclick="show('scr-clans')">КЛАНЫ</button>
+                <button class="btn-small" onclick="show('scr-neo')">НЕО</button>
+                <button class="btn-small" onclick="socket.emit('refresh_lists')">↻</button>
+            </div>
         </div>
         
-        <div style="padding:10px; background:var(--panel-4); border-bottom:1px solid var(--border)">
+        <div class="search-panel" style="padding:10px; background:var(--panel-4); border-bottom:1px solid var(--border)">
             <div class="row">
                 <input id="search-in" placeholder="Поиск людей..." style="margin:0">
                 <button onclick="searchUsers()" style="width:auto">🔍</button>
             </div>
-            <div id="search-res" style="max-height:100px; overflow-y:auto; margin-top:5px;"></div>
+            <div id="search-res" data-no-i18n style="max-height:100px; overflow-y:auto; margin-top:5px;"></div>
             <div class="row" style="margin-top:6px">
                 <input id="search-ch-in" placeholder="&#1055;&#1086;&#1080;&#1089;&#1082; &#1082;&#1072;&#1085;&#1072;&#1083;&#1086;&#1074;..." style="margin:0">
                 <button onclick="searchChannels()" style="width:auto">&#128269;</button>
             </div>
-            <div id="search-ch-res" style="max-height:120px; overflow-y:auto; margin-top:5px;"></div>
+            <div id="search-ch-res" data-no-i18n style="max-height:120px; overflow-y:auto; margin-top:5px;"></div>
 
         </div>
 
         <div class="tabs">
-            <div class="tab active-tab" data-tab="rooms" onclick="switchTab('rooms')">Комнаты</div>
-            <div class="tab" data-tab="dms" onclick="switchTab('dms')">ЛС</div>
+            <div class="tab active-tab" data-tab="rooms" onclick="switchTab('rooms')">Комнаты <span id="tab-unread-rooms" class="tab-count" style="display:none"></span></div>
+            <div class="tab" data-tab="dms" onclick="switchTab('dms')">ЛС <span id="tab-unread-dms" class="tab-count" style="display:none"></span></div>
             <div class="tab" data-tab="favorites" onclick="switchTab('favorites')">ИЗБРАННОЕ</div>
             <div class="tab" data-tab="pages" onclick="switchTab('pages')">Страницы</div>
             <div class="tab" data-tab="console" onclick="switchTab('console')">Консоль</div>
         </div>
 
-        <div id="list-rooms" class="list-section active-list"></div>
-        <div id="list-dms" class="list-section"></div>
-        <div id="list-favorites" class="list-section"></div>
+        <div id="list-rooms" class="list-section active-list" data-no-i18n></div>
+        <div id="list-dms" class="list-section" data-no-i18n></div>
+        <div id="list-favorites" class="list-section" data-no-i18n></div>
         <div id="list-pages" class="list-section">
             <div style="padding:10px">
                 <div class="row" style="margin-bottom:6px">
@@ -126,7 +193,7 @@
                     <button class="btn-small" onclick="loadPages()" style="width:auto">Обновить</button>
                 </div>
                 <div style="background:var(--panel-4); padding:8px; border-radius:8px; margin-bottom:8px;">
-                    <div class="row">
+                    <div class="row pages-meta-row">
                         <input id="pages-domain" placeholder="Домен (например, mypage.orm)" style="margin:0">
                         <input id="pages-title" placeholder="Заголовок (необязательно)" maxlength="200" style="margin:0">
                     </div>
@@ -136,7 +203,7 @@
                         <span id="pages-status" role="status" aria-live="polite" style="font-size:0.85em"></span>
                     </div>
                 </div>
-                <div id="pages-list"></div>
+                <div id="pages-list" data-no-i18n></div>
                 <details style="margin-top:8px; background:var(--panel-4); padding:8px; border-radius:8px;">
                     <summary style="cursor:pointer"><b>Справка по TEA</b></summary>
                     <pre style="white-space:pre-wrap; font-family:Consolas,monospace; font-size:0.85em; margin:8px 0 0 0;">title: Моя страница
@@ -164,8 +231,8 @@ img: https://example.com/pic.jpg
 !profile = показать профиль (имя, пароль, деньги, клан)
 !calculate(число действие число) = вычислить выражение</pre>
                 <textarea id="console-tea" placeholder="Код TEA..." style="height:120px; margin-bottom:6px; font-family:Consolas,monospace"></textarea>
-                <textarea id="console-out" readonly style="height:180px; margin-bottom:6px; font-family:Consolas,monospace"></textarea>
-                <div id="console-links" style="margin-bottom:6px; font-size:0.9em"></div>
+                <textarea id="console-out" readonly data-no-i18n style="height:180px; margin-bottom:6px; font-family:Consolas,monospace"></textarea>
+                <div id="console-links" data-no-i18n style="margin-bottom:6px; font-size:0.9em"></div>
                 <div class="row">
                     <input id="console-in" placeholder="Команда..." style="margin:0" onkeydown="if(event.key==='Enter'){event.preventDefault();runConsoleCommand();}">
                     <button onclick="runConsoleCommand()" style="width:auto">Выполнить</button>
@@ -187,19 +254,19 @@ img: https://example.com/pic.jpg
         <div class="header">
             <button onclick="show('scr-lobby')" style="width:auto">←</button>
             <img id="chat-ava" class="ava" style="width:32px;height:32px;object-fit:cover;cursor:pointer;display:none" onclick="openRoomAvatarDialog()">
-            <b id="chat-title">...</b>
+            <b id="chat-title" data-no-i18n>...</b>
         </div>
-        <div id="pinned-msg" class="pinned-bar"><span id="pin-text">📌 Закреп</span><button onclick="unpin()" id="unpin-ui" class="btn-small">✕</button></div>
+        <div id="pinned-msg" class="pinned-bar"><span id="pin-text" data-no-i18n>📌 Закреп</span><button onclick="unpin()" id="unpin-ui" class="btn-small">✕</button></div>
         
-        <div id="msgs-cont" class="msgs-area"></div>
+        <div id="msgs-cont" class="msgs-area" data-no-i18n></div>
         
         <div id="reply-ui" class="reply-bar">
-            <span id="reply-target-text">Ответ...</span>
+            <span id="reply-target-text" data-no-i18n>Ответ...</span>
             <button onclick="cancelReply()" class="btn-small btn-danger">✕</button>
         </div>
 
-        <div id="pua-grid"></div>
-        <div style="padding:10px; background:var(--panel-2); display:flex; align-items:center; gap:8px">
+        <div id="pua-grid" data-no-i18n></div>
+        <div id="chat-input-bar" style="padding:10px; background:var(--panel-2); display:flex; align-items:center; gap:8px">
             <label style="font-size:1.5em; cursor:pointer">📎<input type="file" id="f-upl" accept="image/*,video/*" hidden onchange="sendFile()"></label>
             <button onclick="togglePUA()" style="width:auto">⌨</button>
             <textarea id="m-in" placeholder="Сообщение... Команды: !факт запрос, !запрет слово, !админ пользователь. Или упомяни Нек для помощи." style="margin:0; height:70px; resize:vertical"></textarea>
@@ -223,6 +290,13 @@ img: https://example.com/pic.jpg
                 </select>
             </div>
             <input type="file" id="p-font-upl" accept=".ttf,.otf"><button onclick="uploadFont()" style="background:#27ae60">Загрузить шрифт</button>
+            <div style="margin-top:8px; text-align:left">
+                <div style="font-size:0.85em; opacity:0.8; margin-bottom:4px;">Язык интерфейса</div>
+                <select id="language-select" data-no-i18n onchange="changeLanguage(this.value)" aria-label="Язык интерфейса">
+                    <option value="ru">Русский</option>
+                </select>
+                <div id="language-status" style="font-size:0.8em; opacity:0.75; margin-top:4px;"></div>
+            </div>
             <button onclick="saveProfile()" style="margin-top:20px; width:100%">Сохранить</button>
             <button onclick="logout()" class="btn-danger" style="width:100%">Выйти</button>
         </div>
@@ -232,10 +306,10 @@ img: https://example.com/pic.jpg
         <div class="header"><button onclick="show('scr-lobby')">←</button><b>Пользователь</b></div>
         <div style="padding:20px; text-align:center">
             <img id="oth-ava" style="width:100px; height:100px; border-radius:50%; background:var(--panel-3); object-fit:cover">
-            <h2 id="oth-nick">Пользователь</h2>
+            <h2 id="oth-nick" data-no-i18n>Пользователь</h2>
             <button onclick="startDM()" style="background:var(--primary); margin-bottom:15px;">✉️ НАПИСАТЬ СООБЩЕНИЕ</button>
             
-            <div id="oth-bio" style="background:var(--panel-3); padding:10px; border-radius:8px; margin:10px 0; white-space: pre-wrap;"></div>
+            <div id="oth-bio" data-no-i18n style="background:var(--panel-3); padding:10px; border-radius:8px; margin:10px 0; white-space: pre-wrap;"></div>
             <div id="oth-font-info" style="color:var(--muted)"></div>
             
             <div id="admin-controls" style="display:none; margin-top:20px; border-top:1px solid var(--border-strong); padding-top:10px;">
@@ -257,7 +331,7 @@ img: https://example.com/pic.jpg
             </div>
             <input id="neo-label" placeholder="Название буквы (опц.)" style="margin-top:8px;">
             <button onclick="addNeoLetter()" style="width:100%; margin-top:8px;">+ Добавить букву из картинки</button>
-            <div id="neo-list" style="margin-top:15px;"></div>
+            <div id="neo-list" data-no-i18n style="margin-top:15px;"></div>
         </div>
     </div>
 
@@ -273,20 +347,20 @@ img: https://example.com/pic.jpg
                     <button onclick="createClan()" style="width:100%; margin-top:6px;">Создать клан</button>
                 </div>
                 <div id="clan-self-info" style="display:none;">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <div class="clan-self-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                         <div>
-                            <div id="clan-self-title"><b>Клан</b></div>
-                            <div id="clan-self-owner" style="font-size:0.8em; opacity:0.8;">Владелец: ...</div>
+                            <div id="clan-self-title" data-no-i18n><b>Клан</b></div>
+                            <div id="clan-self-owner" data-no-i18n style="font-size:0.8em; opacity:0.8;">Владелец: ...</div>
                         </div>
-                            <div style="display:flex; gap:8px; align-items:center">
+                            <div class="clan-self-actions" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                                 <button class="btn-small" onclick="openMyClanChat()">Открыть чат клана</button>
                                 <button class="btn-small btn-danger" onclick="leaveClan()">Покинуть клан</button>
                             </div>
                     </div>
-                    <div id="clan-self-members" style="margin-top:8px; font-size:0.85em; opacity:0.9;"></div>
+                    <div id="clan-self-members" data-no-i18n style="margin-top:8px; font-size:0.85em; opacity:0.9;"></div>
                     <div id="clan-requests-box" style="margin-top:10px; display:none;">
                         <div style="font-size:0.9em; opacity:0.9; margin-bottom:6px;"><b>Заявки на вступление</b></div>
-                        <div id="clan-requests-list"></div>
+                        <div id="clan-requests-list" data-no-i18n></div>
                     </div>
                 </div>
             </div>
@@ -296,7 +370,7 @@ img: https://example.com/pic.jpg
                     <b>Список кланов</b>
                     <button class="btn-small" onclick="socket.emit('get_clans')">Обновить</button>
                 </div>
-                <div id="clan-list"></div>
+                <div id="clan-list" data-no-i18n></div>
             </div>
 
             <div style="background:var(--panel-4); padding:10px; border-radius:8px;">
@@ -304,7 +378,7 @@ img: https://example.com/pic.jpg
                     <b>Топ-лист кланов</b>
                     <button class="btn-small" onclick="loadClanLeaderboard()">Обновить</button>
                 </div>
-                <div id="clan-leaderboard"></div>
+                <div id="clan-leaderboard" data-no-i18n></div>
             </div>
         </div>
     </div>
@@ -330,6 +404,443 @@ img: https://example.com/pic.jpg
     let clanRequests = [];
     let pendingConsoleFavorite = null;
     let latestSites = [];
+    let unreadCounts = {};
+    let lastMessageIdInCurrentRoom = 0;
+    let unreadDividerId = null;
+
+    // --- Локализация интерфейса ---
+    // Русский текст — исходный. Для выбранного языка строки переводятся сервером
+    // (с кэшем) и сохраняются в preferences.json за учётной записью.
+    const I18N_SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEXTAREA', 'CODE', 'PRE']);
+    const I18N_ATTRS = ['placeholder', 'title', 'aria-label', 'alt'];
+    let currentLanguage = localStorage.getItem('voy_lang') || 'ru';
+    let translations = {};
+    let translatedValues = new Set();
+    let i18nObserver = null;
+    let i18nApplyTimer = null;
+    let i18nReady = currentLanguage === 'ru';
+    let i18nMissingQueue = new Set();
+    let i18nMissingTimer = null;
+
+    // Эти строки используются в динамическом интерфейсе через t()/tHtml(),
+    // поэтому их нужно перевести заранее, даже если сейчас их нет в DOM.
+    let I18N_EXTRA = [
+        ".teapg-файл отправлен обработчикам.",
+        "(скрыт)",
+        "[ошибка]",
+        "[уведомление]",
+        "[Файл]",
+        "📚 Документация пока пуста. Используйте команду \"добавить [название]: [содержание]\" для добавления записей.",
+        "Аватар слишком большой (максимум 2 МБ).",
+        "автор:",
+        "админ",
+        "Админ не может вступать в кланы.",
+        "Админ не может создавать кланы.",
+        "английский",
+        "бан",
+        "Без названия",
+        "бот",
+        "В канале писать может только автор канала.",
+        "В личных сообщениях нет со-админов.",
+        "В чате нет сообщений",
+        "Введите название и корректную цену",
+        "Введите название клана.",
+        "Введите пароль от комнаты:",
+        "Введите токен группы:",
+        "ВКЛЮЧЕН",
+        "ВКЛЮЧИТЬ",
+        "Владелец комнаты уже имеет права администратора.",
+        "Владелец:",
+        "Войдите, чтобы публиковать страницы.",
+        "Всего ъмънов:",
+        "Вступление в клан только по заявке и доверенности.",
+        "ВЫ ЗАБАНЕНЫ НАВСЕГДА.",
+        "Вы не в клане",
+        "Вы уже в клане.",
+        "Вы уже состоите в клане.",
+        "ВЫКЛЮЧЕН",
+        "ВЫКЛЮЧИТЬ",
+        "голос",
+        "ГОЛОС",
+        "Готово! Войдите.",
+        "ДАННЫЕ ПОЛЬЗОВАТЕЛЯ:",
+        "Добавить в избранное",
+        "доки",
+        "документация",
+        "Документация пока пуста.",
+        "Домен не указан.",
+        "Доступ к чату клана доступен только участникам.",
+        "Загрузите картинку буквы.",
+        "Закрепить",
+        "закрытая",
+        "Закрытая комната по токену не найдена.",
+        "Заплатить 780 Ъмън и увидеть одно сообщение из указанного клана?",
+        "запрет",
+        "Заявка не найдена.",
+        "Заявка отправлена. Дождитесь доверенности от участника клана.",
+        "Заявка уже отправлена.",
+        "зк",
+        "Извините, сейчас не могу ответить. Попробуйте позже или используйте команды: \"документация\", \"добавить [название]: [содержание]\".",
+        "Использование: !админ имя пользователя",
+        "Использование: !голос текст сообщения",
+        "Использование: !запрет слово или фраза",
+        "Использование: !факт ваш вопрос или тема",
+        "Использование: !list имя пользователя",
+        "канал",
+        "Каналы",
+        "Картинка слишком большая (максимум 2 МБ).",
+        "Клан не найден",
+        "Клан не найден.",
+        "Клан с таким названием уже есть.",
+        "Клан с таким тегом уже есть.",
+        "Клан:",
+        "Кланов пока нет.",
+        "Код TEA не указан.",
+        "Комендантский час: лимит 4 МБ исходящих данных в минуту исчерпан. Подождите немного.",
+        "Комната",
+        "Комната добавлена в избранное.",
+        "Комната не найдена.",
+        "Комната удалена.",
+        "Копировать",
+        "Купить",
+        "Купить товар?",
+        "лист",
+        "Личные сообщения",
+        "Люди",
+        "Не передан список строк.",
+        "Не удалось загрузить перевод интерфейса",
+        "Не удалось обработать .teapg-файл.",
+        "Не удалось опубликовать страницу.",
+        "Не удалось сохранить аватар комнаты.",
+        "Не удалось сохранить язык.",
+        "Не указан домен или токен для удаления.",
+        "Не указан домен или токен.",
+        "Неверные данные аватарки.",
+        "Неверный домен. Используйте имя.зона или имя (например, mypage.orm).",
+        "Неверный домен. Используйте имя.зона или имя.",
+        "Неверный пароль!",
+        "Неверный токен группы.",
+        "Неверный токен.",
+        "Недостаточно прав.",
+        "Недостаточно ъмънов",
+        "Недоступно",
+        "Неизвестная команда.",
+        "Неизвестная команда. Примеры: !факт запрос, !запрет слово, !админ пользователь, !голос текст.",
+        "неизвестно",
+        "Неизвестное действие",
+        "Неизвестный",
+        "Неизвестный тип комнаты. Используйте: чат, канал, закрытая.",
+        "нек",
+        "Нек",
+        "Некорректные данные .teapg.",
+        "Некорректные данные TEAPG.",
+        "Неподдерживаемый язык.",
+        "нет",
+        "Нет добавленных букв. Загрузите картинку и нажмите «Добавить букву».",
+        "Нет информации.",
+        "Нет личных сообщений",
+        "Нет результатов",
+        "Нет сообщений",
+        "Ник занят!",
+        "Новые сообщения",
+        "Новых сообщений",
+        "Одобрить",
+        "Омикрун",
+        "Опубликовать страницу",
+        "Ответ",
+        "Отклонить",
+        "Открыть страницу",
+        "Ошибка входа",
+        "Ошибка: деление на ноль",
+        "Подать заявку",
+        "Подглядеть (780)",
+        "Пока нет избранных чатов",
+        "Пока нет комнат",
+        "Пока пусто",
+        "Покинуть клан?",
+        "Покупка успешна! Баланс:",
+        "Пользователь не найден",
+        "Пользователь не найден.",
+        "Пользователь уже в другом клане.",
+        "помощь",
+        "Привет! Я Нек, бот-документалист. Сейчас модель загружается. Используйте команды: \"документация\" для просмотра документации или \"добавить [название]: [содержание]\" для добавления записи.",
+        "прокси-слот-",
+        "Публикация занимает слишком много времени. Проверьте соединение и попробуйте ещё раз.",
+        "Публикация...",
+        "Рассылка TEAPG выполнена.",
+        "русский",
+        "Сервер сейчас недоступен, приносим извинения.",
+        "Сервис перевода временно недоступен.",
+        "СИСТЕМА",
+        "Системный администратор",
+        "Скопируйте код вручную:",
+        "Сначала выйдите из текущего клана.",
+        "Соединение потеряно. Страница могла не опубликоваться.",
+        "Создатель:",
+        "Сообщение:",
+        "Страниц не найдено",
+        "Страница не найдена",
+        "Страница не найдена.",
+        "Товар не найден",
+        "Токен группы: v",
+        "Только владелец или со-админ может запрещать слова.",
+        "Только владелец или со-админ может менять аватар комнаты.",
+        "Только владелец комнаты или админ может назначать со-админов.",
+        "Только владелец может узнать токен.",
+        "Только Омикрун может выключать сервер.",
+        "Только Омикрун может делать рассылку.",
+        "Только Омикрун может использовать эту команду.",
+        "Только Омикрун может управлять комендантским часом.",
+        "Требуется вход.",
+        "Убрать из избранного",
+        "Удалить?",
+        "Удалять страницы может только Омикрун.",
+        "Укажите домен.",
+        "Укажите имя пользователя.",
+        "Укажите код TEA.",
+        "Укажите название комнаты.",
+        "Участники",
+        "Участники:",
+        "Участников пока нет.",
+        "Участников:",
+        "Файл/Фото",
+        "факт",
+        "Формат: !calculate(число действие число)",
+        "Формат: !create(тип \"название\")",
+        "чат",
+        "Чат клана не найден",
+        "Шрифт: Пользовательский",
+        "Шрифт: Стандартный",
+        "Это не закрытая группа.",
+        "Это приватный чат.",
+        "Этот домен уже занят другим пользователем.",
+        "Этот ник зарезервирован.",
+        "Этот язык не поддерживается.",
+        "Язык сохранён",
+        "PUA‑код скопирован в буфер обмена.",
+        "translate: неожиданный ответ",
+        "VOY v4.0 | Мессенджер"
+    ];
+
+    function normalizeI18nSource(text) {
+        return String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    }
+    function hasRussian(text) {
+        return /[А-Яа-яЁё]/.test(String(text || ''));
+    }
+    function escapeHtmlClient(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function t(text) {
+        if(currentLanguage === 'ru' || !text) return text;
+        const key = normalizeI18nSource(text);
+        if(translations[key]) return translations[key];
+        if(hasRussian(key)) queueMissingTranslation(key);
+        return text;
+    }
+    function tHtml(text) {
+        return escapeHtmlClient(t(text));
+    }
+    function queueMissingTranslation(key) {
+        if(currentLanguage === 'ru') return;
+        i18nMissingQueue.add(key);
+        clearTimeout(i18nMissingTimer);
+        i18nMissingTimer = setTimeout(async () => {
+            const keys = [...i18nMissingQueue];
+            i18nMissingQueue.clear();
+            try {
+                await fetchTranslations(keys);
+                if(typeof renderRoomsList === 'function') renderRoomsList();
+                if(typeof renderDmsList === 'function') renderDmsList();
+                if(typeof renderFavorites === 'function') renderFavorites();
+                if(typeof renderPages === 'function') renderPages();
+            } catch (e) {}
+        }, 80);
+    }
+    function collectI18nItems(root) {
+        const items = [];
+        const sources = new Set();
+        function visit(node) {
+            if(node.nodeType === 3) {
+                const raw = node.nodeValue || '';
+                if(!hasRussian(raw)) return;
+                const trimmed = raw.trim();
+                if(!trimmed) return;
+                const key = normalizeI18nSource(trimmed);
+                if(!key || translatedValues.has(key)) return;
+                sources.add(key);
+                items.push({ type: 'text', node, key, trimmed });
+                return;
+            }
+            if(node.nodeType !== 1) return;
+            const el = node;
+            const hasNoTranslate = el.hasAttribute('data-no-i18n');
+            const skipSubtree = I18N_SKIP_TAGS.has(el.tagName) || hasNoTranslate;
+            if(!hasNoTranslate) {
+                // Атрибуты обрабатываем и у TEXTAREA: его placeholder — часть интерфейса,
+                // хотя введённый пользователем текст переводить нельзя.
+                for(const attr of I18N_ATTRS) {
+                    const value = el.getAttribute(attr);
+                    if(value && hasRussian(value)) {
+                        const key = normalizeI18nSource(value);
+                        if(key && !translatedValues.has(key)) {
+                            sources.add(key);
+                            items.push({ type: 'attr', el, attr, key });
+                        }
+                    }
+                }
+            }
+            if(skipSubtree) return;
+            for(const child of el.childNodes) visit(child);
+        }
+        visit(root);
+        return { items, sources };
+    }
+    async function fetchTranslations(texts) {
+        if(currentLanguage === 'ru') return;
+        const missing = [...new Set(texts.map(normalizeI18nSource).filter(k => k && hasRussian(k) && !translations[k]))];
+        for(let i = 0; i < missing.length; i += 80) {
+            const chunk = missing.slice(i, i + 80);
+            const response = await fetch('/api/i18n/translate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ lang: currentLanguage, texts: chunk })
+            });
+            if(!response.ok) throw new Error('translate HTTP ' + response.status);
+            const data = await response.json();
+            if(!data || !data.ok || !data.translations) throw new Error('translate: invalid response');
+            Object.assign(translations, data.translations);
+        }
+        translatedValues = new Set(Object.values(translations));
+    }
+    function applyI18nItems(items) {
+        if(!items || !items.length || currentLanguage === 'ru') return;
+        if(i18nObserver) i18nObserver.disconnect();
+        try {
+            for(const item of items) {
+                const translated = translations[item.key];
+                if(!translated) continue;
+                if(item.type === 'text') {
+                    const raw = item.node.nodeValue || '';
+                    const index = raw.indexOf(item.trimmed);
+                    if(index < 0) continue;
+                    item.node.nodeValue = raw.slice(0, index) + translated + raw.slice(index + item.trimmed.length);
+                } else {
+                    item.el.setAttribute(item.attr, translated);
+                }
+            }
+        } finally {
+            if(i18nObserver) {
+                i18nObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
+            }
+        }
+    }
+    function startI18nObserver() {
+        if(currentLanguage === 'ru' || i18nObserver) return;
+        i18nObserver = new MutationObserver(() => {
+            clearTimeout(i18nApplyTimer);
+            i18nApplyTimer = setTimeout(async () => {
+                try {
+                    const collected = collectI18nItems(document.body);
+                    if(!collected.sources.size) return;
+                    await fetchTranslations([...collected.sources]);
+                    applyI18nItems(collected.items);
+                    document.title = t('VOY v4.0 | Мессенджер');
+                } catch (e) {}
+            }, 70);
+        });
+        i18nObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
+    }
+    function isRtlLanguage(language) {
+        return ['ar', 'he', 'fa', 'ur', 'ug', 'yi', 'dv', 'ckb', 'ps', 'sd'].includes(String(language || '').toLowerCase());
+    }
+    async function initI18n() {
+        currentLanguage = String(localStorage.getItem('voy_lang') || 'ru');
+        document.documentElement.lang = currentLanguage === 'ru' ? 'ru' : currentLanguage;
+        document.documentElement.dir = isRtlLanguage(currentLanguage) ? 'rtl' : 'ltr';
+        if(currentLanguage === 'ru') i18nReady = true;
+        try { await loadLanguageOptions(); } catch (e) {}
+        if(currentLanguage !== 'ru') {
+            try {
+                const collected = collectI18nItems(document.body);
+                await fetchTranslations([...collected.sources, ...I18N_EXTRA]);
+                applyI18nItems(collected.items);
+                document.title = t('VOY v4.0 | Мессенджер');
+                startI18nObserver();
+            } catch (e) {
+                console.warn('Не удалось загрузить перевод интерфейса', e);
+            }
+        }
+        i18nReady = true;
+        resumeSessionIfPossible();
+    }
+    async function loadLanguageOptions() {
+        const select = document.getElementById('language-select');
+        if(!select) return;
+        let list = [{ code: 'ru', name: 'русский' }, { code: 'en', name: 'английский' }];
+        try {
+            const response = await fetch('/api/i18n/languages');
+            if(response.ok) {
+                const data = await response.json();
+                if(data && Array.isArray(data.languages) && data.languages.length) list = data.languages;
+            }
+        } catch (e) {}
+        select.innerHTML = '';
+        for(const item of list) {
+            const option = document.createElement('option');
+            option.value = item.code;
+            let label = item.name || item.code;
+            try {
+                if(typeof Intl.DisplayNames === 'function') {
+                    const localized = new Intl.DisplayNames([currentLanguage], { type: 'language' }).of(item.code);
+                    if(localized && localized !== item.code) label = localized;
+                }
+            } catch (e) {}
+            option.textContent = label ? label.charAt(0).toUpperCase() + label.slice(1) : item.code;
+            select.appendChild(option);
+        }
+        select.value = currentLanguage;
+    }
+    function changeLanguage(language) {
+        if(!language || language === currentLanguage) return;
+        const previous = currentLanguage;
+        const status = document.getElementById('language-status');
+        currentLanguage = language;
+        localStorage.setItem('voy_lang', language);
+        if(!me) { location.reload(); return; }
+        if(status) status.textContent = t('Язык сохранён');
+        let finished = false;
+        const finish = () => { if(finished) return; finished = true; location.reload(); };
+        socket.emit('set_language', language, (result) => {
+            if(!result || !result.ok) {
+                finished = true;
+                currentLanguage = previous;
+                localStorage.setItem('voy_lang', previous);
+                const select = document.getElementById('language-select');
+                if(select) select.value = previous;
+                if(status) status.textContent = (result && result.error) || 'Не удалось сохранить язык.';
+                return;
+            }
+            finish();
+        });
+        setTimeout(finish, 2000);
+    }
+
+    // Диалоги тоже проходят через перевод (строки предзагружены в I18N_EXTRA).
+    const nativeAlert = window.alert.bind(window);
+    const nativeConfirm = window.confirm.bind(window);
+    const nativePrompt = window.prompt.bind(window);
+    window.alert = function(message) {
+        return nativeAlert(t(String(message == null ? '' : message)));
+    };
+    window.confirm = function(message) {
+        return nativeConfirm(t(String(message == null ? '' : message)));
+    };
+    window.prompt = function(message, defaultValue) {
+        return nativePrompt(t(String(message == null ? '' : message)), defaultValue);
+    };
 
     // --- Helpers ---
     let curfewState = { active: false, limitBytesPerMinute: 0, proxy: null };
@@ -419,7 +930,7 @@ img: https://example.com/pic.jpg
             favoriteRooms[entry.id] = {
                 id: entry.id,
                 source: entry.source || 'rooms',
-                title: entry.title || 'Без названия',
+                title: entry.title || t('Без названия'),
                 mode: entry.mode || 'chat',
                 hasPass: !!entry.hasPass
             };
@@ -431,16 +942,16 @@ img: https://example.com/pic.jpg
     function favoriteBtn(roomId, payload) {
         const active = isFavoriteRoom(roomId);
         const bg = active ? '#1f8b4d' : '#27ae60';
-        const title = active ? 'Убрать из избранного' : 'Добавить в избранное';
+        const title = escapeHtmlClient(t(active ? 'Убрать из избранного' : 'Добавить в избранное'));
         return `<button class="btn-small" title="${title}" style="float:right; margin-left:6px; background:${bg}" onclick='toggleFavoriteRoom(${JSON.stringify(payload)}, event)'>&#128220;</button>`;
     }
 
     function openFavoriteRoom(entry) {
         if(!entry || !entry.id) return;
-        const pass = entry.hasPass ? prompt('\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043f\u0430\u0440\u043e\u043b\u044c \u043e\u0442 \u043a\u043e\u043c\u043d\u0430\u0442\u044b:') : null;
+        const pass = entry.hasPass ? prompt(t('Введите пароль от комнаты:')) : null;
         const room = latestRooms[entry.id];
         const isOwnerOrAdmin = me && (me.isAdmin || (room && (me.username === room.owner || (room.admins || []).includes(me.username))) || (!room && (me.username === entry.owner || (entry.admins || []).includes(me.username))));
-        const token = (entry.mode === 'closed' && !isOwnerOrAdmin) ? prompt('Введите токен группы:') : null;
+        const token = (entry.mode === 'closed' && !isOwnerOrAdmin) ? prompt(t('Введите токен группы:')) : null;
         curRoom = entry.id;
         socket.emit('join_room', { id: entry.id, password: pass, token });
     }
@@ -465,7 +976,7 @@ img: https://example.com/pic.jpg
         }
 
         if(!items.length) {
-            list.innerHTML = '<div style="color:var(--muted); text-align:center; padding:20px">Пока нет избранных чатов</div>';
+            list.innerHTML = `<div style="color:var(--muted); text-align:center; padding:20px">${tHtml('Пока нет избранных чатов')}</div>`;
             saveFavorites();
             return;
         }
@@ -475,7 +986,7 @@ img: https://example.com/pic.jpg
             const d = document.createElement('div');
             d.style = 'padding:12px; margin-bottom:5px; background:var(--panel-3); border-radius:6px; position:relative;';
             const icon = item.mode === 'channel' ? '&#128226;' : (item.mode === 'closed' ? '&#128274;' : (item.mode === 'dm' ? '&#128172;' : '#'));
-            d.innerHTML = `<div><b>${icon} ${item.title}</b>${favoriteBtn(item.id, item)}</div><div style="font-size:0.8em; opacity:0.7">${item.source === 'dms' ? '\u041b\u0438\u0447\u043d\u044b\u0435 \u0441\u043e\u043e\u0431\u0449\u0435\u043d\u0438\u044f' : '\u041a\u043e\u043c\u043d\u0430\u0442\u0430'}</div>`;
+            d.innerHTML = `<div><b>${icon} ${item.title}</b>${favoriteBtn(item.id, item)}</div><div style="font-size:0.8em; opacity:0.7">${item.source === 'dms' ? tHtml('Личные сообщения') : tHtml('Комната')}</div>`;
             d.onclick = (e) => {
                 if(e.target.tagName === 'BUTTON') return;
                 openFavoriteRoom(item);
@@ -546,6 +1057,11 @@ img: https://example.com/pic.jpg
         } else if(!user.isAdmin) {
             localStorage.setItem('voy_p', document.getElementById('au-p').value);
         }
+        if(user.language && user.language !== currentLanguage) {
+            localStorage.setItem('voy_lang', user.language);
+            location.reload();
+            return;
+        }
         
         document.getElementById('my-nick-disp').innerText = me.username;
         document.getElementById('my-ava-mini').src = me.avatar || '';
@@ -572,6 +1088,7 @@ img: https://example.com/pic.jpg
     });
 
     function resumeSessionIfPossible() {
+        if(!i18nReady) return;
         const sessionToken = localStorage.getItem('voy_session');
         if(!sessionToken || !socket.connected || lastResumeSocketId === socket.id) return;
         lastResumeSocketId = socket.id;
@@ -601,10 +1118,29 @@ img: https://example.com/pic.jpg
         }
     }
 
-    socket.on('update_rooms', rooms => {
-        latestRooms = rooms || {};
-        const l = document.getElementById('list-rooms'); l.innerHTML = '';
-        Object.values(latestRooms).forEach(r => {
+    function updateTabUnreadCounts() {
+        let roomsTotal = 0, dmsTotal = 0;
+        Object.values(latestRooms || {}).forEach(r => { roomsTotal += Number(unreadCounts[r.id] || 0); });
+        Object.values(latestDms || {}).forEach(r => { dmsTotal += Number(unreadCounts[r.id] || 0); });
+        [['tab-unread-rooms', roomsTotal], ['tab-unread-dms', dmsTotal]].forEach(([id, count]) => {
+            const el = document.getElementById(id);
+            if(!el) return;
+            el.textContent = count > 99 ? '99+' : String(count);
+            el.style.display = count > 0 ? 'inline-flex' : 'none';
+        });
+    }
+
+    function renderRoomsList() {
+        const l = document.getElementById('list-rooms');
+        if(!l) return;
+        l.innerHTML = '';
+        const list = Object.values(latestRooms || {});
+        if(!list.length) {
+            l.innerHTML = `<div style="color:var(--muted);text-align:center;padding:20px">${tHtml('Пока нет комнат')}</div>`;
+            updateTabUnreadCounts();
+            return;
+        }
+        list.forEach(r => {
             const d = document.createElement('div');
             d.style = "padding:12px; margin-bottom:5px; background:var(--panel-3); border-radius:6px; position:relative; display:flex; align-items:center; gap:8px";
             const ava = r.avatar ? `<img src="${r.avatar}" class="ava" style="width:32px;height:32px;object-fit:cover;">` : '';
@@ -612,40 +1148,70 @@ img: https://example.com/pic.jpg
             const favBtn = favoriteBtn(r.id, { id: r.id, source: 'rooms', title: r.title, mode: r.mode, hasPass: !!r.hasPass, owner: r.owner, admins: r.admins || [] });
             const icon = r.mode === 'channel' ? '&#128226;' : (r.mode === 'closed' ? '&#128274;' : '#');
             const lockMark = (r.hasPass || r.isClosed) ? ' &#128274;' : '';
-            d.innerHTML = `${ava}<div style="flex:1 1 auto; min-width:0;">
-                               <div><b>${icon} ${r.title}</b>${lockMark} ${favBtn} ${delBtn}</div>
-                               <div style="font-size:0.8em; opacity:0.6">Создатель: ${r.owner}</div>
-                           </div>`;
+            const unread = Number(unreadCounts[r.id] || 0);
+            const badge = unread > 0 ? `<span class="unread-badge" title="${tHtml('Новых сообщений')}">${unread > 99 ? '99+' : unread}</span>` : '';
+            d.innerHTML = `${ava}<div class="room-main">
+                               <div class="room-title"><b>${icon} ${r.title}</b>${lockMark} ${favBtn} ${delBtn}</div>
+                               <div class="room-meta">${tHtml('Создатель:')} ${r.owner}</div>
+                           </div>${badge}`;
             d.onclick = (e) => {
                 if(e.target.tagName === 'BUTTON') return;
                 const isOwnerOrAdmin = me && (me.username === r.owner || me.isAdmin || (r.admins || []).includes(me.username));
-                let pass = r.hasPass ? prompt('\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043f\u0430\u0440\u043e\u043b\u044c \u043e\u0442 \u043a\u043e\u043c\u043d\u0430\u0442\u044b:') : null;
-                let token = (r.isClosed && !isOwnerOrAdmin) ? prompt('Введите токен группы:') : null;
+                let pass = r.hasPass ? prompt(t('Введите пароль от комнаты:')) : null;
+                let token = (r.isClosed && !isOwnerOrAdmin) ? prompt(t('Введите токен группы:')) : null;
                 curRoom = r.id; socket.emit('join_room', { id: r.id, password: pass, token: token });
             };
             l.appendChild(d);
         });
+        updateTabUnreadCounts();
         renderFavorites();
-    });
+    }
 
-socket.on('update_dms', dms => {
-        latestDms = dms || {};
-        const l = document.getElementById('list-dms'); l.innerHTML = '';
-        const list = Object.values(latestDms);
-        if(list.length === 0) l.innerHTML = '<div style="color:var(--muted); text-align:center; padding:20px">Нет личных сообщений</div>';
+    function renderDmsList() {
+        const l = document.getElementById('list-dms');
+        if(!l || !me) return;
+        l.innerHTML = '';
+        const list = Object.values(latestDms || {});
+        if(list.length === 0) {
+            l.innerHTML = `<div style="color:var(--muted); text-align:center; padding:20px">${tHtml('Нет личных сообщений')}</div>`;
+            updateTabUnreadCounts();
+            return;
+        }
         list.forEach(r => {
             const other = r.participants.find(u => u !== me.username) || me.username;
             const d = document.createElement('div');
             d.className = 'user-card';
             const favBtn = favoriteBtn(r.id, { id: r.id, source: 'dms', title: other, mode: 'dm', hasPass: false });
+            const unread = Number(unreadCounts[r.id] || 0);
+            const badge = unread > 0 ? `<span class="unread-badge" title="${tHtml('Новых сообщений')}">${unread > 99 ? '99+' : unread}</span>` : '';
             d.innerHTML = `<b>&#128172; ${other}</b>${favBtn}`;
+            if(badge) d.insertAdjacentHTML('beforeend', badge);
             d.onclick = (e) => {
                 if(e.target.tagName === 'BUTTON') return;
                 curRoom = r.id; socket.emit('join_room', { id: r.id });
             };
             l.appendChild(d);
         });
+        updateTabUnreadCounts();
         renderFavorites();
+    }
+
+    socket.on('update_rooms', rooms => {
+        latestRooms = rooms || {};
+        renderRoomsList();
+        renderFavorites();
+    });
+
+    socket.on('update_dms', dms => {
+        latestDms = dms || {};
+        renderDmsList();
+    });
+
+    socket.on('unread_counts', counts => {
+        unreadCounts = counts || {};
+        renderRoomsList();
+        renderDmsList();
+        updateTabUnreadCounts();
     });
 
     // --- Clans ---    // --- Clans ---
@@ -665,12 +1231,12 @@ socket.on('update_dms', dms => {
         emptyBox.style.display = 'none';
         infoBox.style.display = 'block';
         const tagPart = myClan.tag ? ` [${myClan.tag}]` : '';
-        titleEl.innerText = `Клан: ${myClan.name}${tagPart}`;
-        ownerEl.innerText = `Владелец: ${myClan.owner}`;
+        titleEl.innerText = `${t('Клан:')} ${myClan.name}${tagPart}`;
+        ownerEl.innerText = `${t('Владелец:')} ${myClan.owner}`;
         const members = myClan.members || [];
         membersEl.innerHTML = members.length 
-            ? `Участники: ${members.join(', ')}`
-            : 'Участников пока нет.';
+            ? `${tHtml('Участники:')} ${members.join(', ')}`
+            : tHtml('Участников пока нет.');
         renderClanRequests();
     }
 
@@ -689,7 +1255,7 @@ socket.on('update_dms', dms => {
             row.style = 'padding:8px; background:var(--panel-3); border-radius:6px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; gap:8px;';
             const left = document.createElement('div');
             const name = document.createElement('b');
-            name.innerText = r.user || 'Неизвестный';
+            name.innerText = r.user || t('Неизвестный');
             const meta = document.createElement('div');
             meta.style = 'font-size:0.8em; opacity:0.7;';
             meta.innerText = r.time ? new Date(r.time).toLocaleString() : '';
@@ -700,11 +1266,11 @@ socket.on('update_dms', dms => {
             actions.style = 'display:flex; gap:6px;';
             const ok = document.createElement('button');
             ok.className = 'btn-small';
-            ok.innerText = 'Одобрить';
+            ok.innerText = t('Одобрить');
             ok.onclick = () => approveClanJoin(r.user);
             const no = document.createElement('button');
             no.className = 'btn-small btn-danger';
-            no.innerText = 'Отклонить';
+            no.innerText = t('Отклонить');
             no.onclick = () => rejectClanJoin(r.user);
             actions.appendChild(ok);
             actions.appendChild(no);
@@ -720,7 +1286,7 @@ socket.on('update_dms', dms => {
         if(!box) return;
         box.innerHTML = '';
         if(!clansList || !clansList.length) {
-            box.innerHTML = '<div style="color:var(--muted); text-align:center; padding:8px;">Кланов пока нет.</div>';
+            box.innerHTML = `<div style="color:var(--muted); text-align:center; padding:8px;">${tHtml('Кланов пока нет.')}</div>`;
             return;
         }
         clansList.forEach(c => {
@@ -731,9 +1297,9 @@ socket.on('update_dms', dms => {
             d.innerHTML = `
                 <div>
                     <div><b>${c.name}${tagPart}</b></div>
-                    <div style="font-size:0.8em; opacity:0.7;">Участников: ${c.membersCount}</div>
+                    <div style="font-size:0.8em; opacity:0.7;">${tHtml('Участников:')} ${c.membersCount}</div>
                 </div>
-                ${canRequest ? `<button class="btn-small" onclick="requestJoinClan('${c.id}')">Подать заявку</button>` : '<button class="btn-small" disabled>Недоступно</button>'}
+                ${canRequest ? `<button class="btn-small" onclick="requestJoinClan('${c.id}')">${tHtml('Подать заявку')}</button>` : `<button class="btn-small" disabled>${tHtml('Недоступно')}</button>`}
             `;
             box.appendChild(d);
         });
@@ -808,8 +1374,8 @@ socket.on('update_dms', dms => {
         if(!el) return;
         const rows = Array.isArray(list) ? list : [];
         el.innerHTML = rows.length 
-            ? rows.map((c, i) => `\n<div style="padding:8px; background:var(--panel-3); border-radius:6px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;"><div><b>${i+1}. ${c.name}${c.tag?(' ['+c.tag+']') : ''}</b><div style="font-size:0.85em; opacity:0.8">Участников: ${c.membersCount} • Всего ъмънов: ${c.totalBalance}</div></div><div><button class=\"btn-small\" onclick=\"peekClanPrompt('${c.id}')\">Подглядеть (780)</button></div></div>`).join('')
-            : '<div style="color:var(--muted); padding:8px">Пока пусто</div>';
+            ? rows.map((c, i) => `\n<div style="padding:8px; background:var(--panel-3); border-radius:6px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;"><div><b>${i+1}. ${c.name}${c.tag?(' ['+c.tag+']') : ''}</b><div style="font-size:0.85em; opacity:0.8">${tHtml('Участников:')} ${c.membersCount} • ${tHtml('Всего ъмънов:')} ${c.totalBalance}</div></div><div><button class=\"btn-small\" onclick=\"peekClanPrompt('${c.id}')\">${tHtml('Подглядеть (780)')}</button></div></div>`).join('')
+            : `<div style="color:var(--muted); padding:8px">${tHtml('Пока пусто')}</div>`;
     });
 
     function openMyClanChat() {
@@ -847,7 +1413,7 @@ socket.on('update_dms', dms => {
         const box = document.getElementById('shop-list'); box.innerHTML = '';
         (items||[]).forEach(it => {
             const d = document.createElement('div'); d.style = 'padding:10px; background:var(--panel-3); margin-bottom:8px; border-radius:6px;';
-            d.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center;"><div><b>${it.title}</b><div style="font-size:0.85em; opacity:0.8">${it.description||''}</div></div><div style="text-align:right"><div style="font-weight:bold">${it.price} Ъмън</div><button onclick="buyItem('${it.id}')">Купить</button></div></div>`;
+            d.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center;"><div><b>${it.title}</b><div style="font-size:0.85em; opacity:0.8">${it.description||''}</div></div><div style="text-align:right"><div style="font-weight:bold">${it.price} Ъмън</div><button onclick="buyItem('${it.id}')">${tHtml('Купить')}</button></div></div>`;
             box.appendChild(d);
         });
     });
@@ -891,7 +1457,16 @@ socket.on('update_dms', dms => {
         }
         document.getElementById('msgs-cont').innerHTML = '';
         cancelReply();
+        lastMessageIdInCurrentRoom = r.msgs.length ? (Number(r.msgs[r.msgs.length - 1].id) || 0) : 0;
+        unreadDividerId = null;
+        const lastReadId = Number(r.lastReadId) || 0;
+        const firstUnread = r.msgs.find(m => Number(m.id) > lastReadId && m.user !== me.username);
+        if(firstUnread) unreadDividerId = String(firstUnread.id);
         r.msgs.forEach(addMsg);
+        unreadDividerId = null;
+        if(lastMessageIdInCurrentRoom > 0) {
+            socket.emit('mark_read', { roomId: r.id, lastMessageId: lastMessageIdInCurrentRoom });
+        }
         if(pendingConsoleFavorite && pendingConsoleFavorite.id === r.id) {
             favoriteRooms[r.id] = {
                 id: r.id,
@@ -938,7 +1513,7 @@ socket.on('update_dms', dms => {
     function startReply(id, txt, user) {
         replyTo = { id, txt, user };
         document.getElementById('reply-ui').style.display = 'flex';
-        document.getElementById('reply-target-text').innerText = `Ответ ${user}: ${txt.substring(0, 20)}...`;
+        document.getElementById('reply-target-text').innerText = `${t('Ответ')} ${user}: ${txt.substring(0, 20)}...`;
         document.getElementById('m-in').focus();
     }
     function cancelReply() { replyTo = null; document.getElementById('reply-ui').style.display = 'none'; }
@@ -959,7 +1534,26 @@ socket.on('update_dms', dms => {
         socket.emit('send_msg', { roomId: curRoom, file: b64, type, text: f.name });
     }
 
-    socket.on('new_msg', addMsg);
+    function isChatActive() {
+        const screen = document.getElementById('scr-chat');
+        return !!curRoom && screen && screen.classList.contains('active') && document.visibilityState === 'visible';
+    }
+
+    function markCurrentRoomRead(messageId) {
+        if(!curRoom || !me) return;
+        socket.emit('mark_read', { roomId: curRoom, lastMessageId: Number(messageId) || 0 });
+    }
+
+    socket.on('new_msg', m => {
+        addMsg(m);
+        if(m && m.roomId === curRoom) {
+            lastMessageIdInCurrentRoom = Number(m.id) || lastMessageIdInCurrentRoom;
+            if(isChatActive()) markCurrentRoomRead(m.id);
+        }
+    });
+    document.addEventListener('visibilitychange', () => {
+        if(!document.hidden && isChatActive() && lastMessageIdInCurrentRoom > 0) markCurrentRoomRead(lastMessageIdInCurrentRoom);
+    });
     socket.on('msg_deleted', id => { const e = document.getElementById(`m-${id}`); if(e) e.remove(); });
     socket.on('update_pin', msg => updatePinUI(msg));
 
@@ -989,6 +1583,15 @@ socket.on('update_dms', dms => {
     function addMsg(m) {
         if(m.userFont) registerUserFont(m.user, m.userFont);
         const c = document.getElementById('msgs-cont');
+        if(unreadDividerId && String(m.id) === unreadDividerId && (!me || m.user !== me.username)) {
+            const divider = document.createElement('div');
+            divider.className = 'unread-divider';
+            const label = document.createElement('span');
+            label.textContent = t('Новые сообщения');
+            divider.appendChild(label);
+            c.appendChild(divider);
+            unreadDividerId = null;
+        }
         const d = document.createElement('div');
         d.id = `m-${m.id}`;
         
@@ -1026,10 +1629,10 @@ socket.on('update_dms', dms => {
         const canManage = (me.username === m.roomOwner || roomAdmins.includes(me.username) || me.isAdmin) && !isSys;
         if(canManage) {
             adminTools = `<button class="btn-small btn-danger" onclick="delMsg('${m.id}')">&#128465;</button> 
-                          <button class="btn-small" onclick="pinMsg('${m.id}')">Закрепить</button>`;
+                          <button class="btn-small" onclick="pinMsg('${m.id}')">${tHtml('Закрепить')}</button>`;
         }
         
-        const userDisplay = isSys ? `<b>СИСТЕМА</b>` : `<span onclick="viewProfile('${m.user}')" style="cursor:pointer; font-weight:bold">${m.user}</span>`;
+        const userDisplay = isSys ? `<b>${tHtml('СИСТЕМА')}</b>` : `<span onclick="viewProfile('${m.user}')" style="cursor:pointer; font-weight:bold">${m.user}</span>`;
 
         d.innerHTML = `${replyHtml}
                        <div style="font-size:0.7em; opacity:0.6; display:flex; justify-content:space-between">
@@ -1054,7 +1657,7 @@ socket.on('update_dms', dms => {
         const bar = document.getElementById('pinned-msg');
         if(msg) {
             bar.style.display = 'flex'; 
-            document.getElementById('pin-text').innerText = "📌 " + (msg.type === 'text' ? msg.text : "Файл/Фото");
+            document.getElementById('pin-text').innerText = "📌 " + (msg.type === 'text' ? msg.text : t('Файл/Фото'));
             document.getElementById('unpin-ui').style.display = (me.username === msg.roomOwner || me.isAdmin) ? 'block' : 'none';
         } else { bar.style.display = 'none'; }
     }
@@ -1185,7 +1788,7 @@ socket.on('update_dms', dms => {
         const items = (latestSites || []).filter(s => !q || (s.domain || '').toLowerCase().includes(q) || (s.title || '').toLowerCase().includes(q) || (s.owner || '').toLowerCase().includes(q));
         list.innerHTML = '';
         if(items.length === 0) {
-            list.innerHTML = '<div style="color:var(--muted); padding:8px">Страниц не найдено</div>';
+            list.innerHTML = `<div style="color:var(--muted); padding:8px">${tHtml('Страниц не найдено')}</div>`;
             return;
         }
         items.forEach(site => {
@@ -1198,7 +1801,7 @@ socket.on('update_dms', dms => {
             domainLabel.textContent = site.domain || '';
             const meta = document.createElement('div');
             meta.style = 'font-size:0.8em; opacity:0.75';
-            meta.textContent = `${site.title || ''} · автор: ${site.owner || ''}`;
+            meta.textContent = `${site.title || ''} · ${t('автор:')} ${site.owner || ''}`;
             sum.appendChild(domainLabel);
             sum.appendChild(meta);
 
@@ -1222,7 +1825,7 @@ socket.on('update_dms', dms => {
             openLink.href = '/' + site.path;
             openLink.target = '_blank';
             openLink.rel = 'noopener';
-            openLink.textContent = 'Открыть страницу';
+            openLink.textContent = t('Открыть страницу');
             line.appendChild(openLink);
 
             wrap.appendChild(frame);
@@ -1406,7 +2009,11 @@ socket.on('update_dms', dms => {
     function logout() { 
         const sessionToken = localStorage.getItem('voy_session');
         if(sessionToken) socket.emit('logout_session', sessionToken);
+        const keepLanguage = localStorage.getItem('voy_lang');
+        const keepTheme = localStorage.getItem('voy_theme');
         localStorage.clear(); 
+        if(keepLanguage) localStorage.setItem('voy_lang', keepLanguage);
+        if(keepTheme) localStorage.setItem('voy_theme', keepTheme);
         document.body.className = document.body.className
             .split(' ')
             .filter(c => !c.startsWith('u-font-'))
@@ -1539,13 +2146,13 @@ socket.on('update_dms', dms => {
         if(!cont) return;
         cont.innerHTML = '';
         if(!neoLetters.length) {
-            cont.innerHTML = '<div style="color:var(--muted); text-align:center; padding:10px;">Нет добавленных букв. Загрузите картинку и нажмите «Добавить букву».</div>';
+            cont.innerHTML = `<div style="color:var(--muted); text-align:center; padding:10px;">${tHtml('Нет добавленных букв. Загрузите картинку и нажмите «Добавить букву».')}</div>`;
             return;
         }
         neoLetters.forEach((item, idx) => {
             const d = document.createElement('div');
             d.style = 'display:flex; align-items:center; justify-content:space-between; background:var(--panel-3); padding:8px 10px; border-radius:6px; margin-bottom:6px; gap:10px;';
-            const label = item.label ? item.label : 'Без названия';
+            const label = item.label ? item.label : t('Без названия');
             const hex = (item.code || (0xE000 + idx)).toString(16).toUpperCase();
             d.innerHTML = `
                 <div style="display:flex; align-items:center; gap:10px;">
@@ -1556,7 +2163,7 @@ socket.on('update_dms', dms => {
                     </div>
                 </div>
                 <div style="display:flex; gap:6px;">
-                    <button class="btn-small" onclick="copyNeoLetter(${idx})">Копировать</button>
+                    <button class="btn-small" onclick="copyNeoLetter(${idx})">${tHtml('Копировать')}</button>
                     <button class="btn-small btn-danger" onclick="deleteNeoLetter(${idx})">✕</button>
                 </div>
             `;
@@ -1609,8 +2216,9 @@ socket.on('update_dms', dms => {
         }
     }
 
-    window.onload = () => {
+    window.onload = async () => {
         applyTheme(localStorage.getItem('voy_theme') || 'dark');
+        await initI18n();
         const sessionToken = localStorage.getItem('voy_session');
         if(sessionToken) {
             resumeSessionIfPossible();
