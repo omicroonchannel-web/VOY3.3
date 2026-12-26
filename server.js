@@ -3,6 +3,7 @@ const http = require('http');
 const { Server } = require("socket.io");
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const fetch = require('node-fetch');
 
 const app = express();
@@ -27,6 +28,7 @@ init('transactions.json', []);
 init('sites.json', {});
 init('pages.json', {});
 init('zones.json', ['orm', 'omic', 'ogh']);
+init('sessions.json', {});
 const readPagesStore = () => {
     const pages = read('pages.json');
     if(pages && !Array.isArray(pages) && typeof pages === 'object' && Object.keys(pages).length) return pages;
@@ -68,6 +70,41 @@ const ADMIN_PASS = "omicroon1326";
 const TEAPG_BUS_ROOM_ID = 'room_teapg_handlers';
 const TEAPG_BUS_TITLE = 'TEAPG Handler Bus';
 const generateToken = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 дней, срок продлевается при входе
+
+const createSession = (username, isAdmin) => {
+    const sessions = read('sessions.json');
+    const store = (sessions && typeof sessions === 'object' && !Array.isArray(sessions)) ? sessions : {};
+    const now = Date.now();
+    for(const key of Object.keys(store)) {
+        const item = store[key];
+        if(!item || !item.expiresAt || item.expiresAt <= now) delete store[key];
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    store[token] = { username, isAdmin: !!isAdmin, createdAt: now, expiresAt: now + SESSION_TTL_MS };
+    write('sessions.json', store);
+    return token;
+};
+
+const getSession = (rawToken) => {
+    const token = String(rawToken || '').trim();
+    if(!/^[a-f0-9]{64}$/.test(token)) return null;
+    const sessions = read('sessions.json');
+    if(!sessions || typeof sessions !== 'object' || Array.isArray(sessions)) return null;
+    const session = sessions[token];
+    if(!session || !session.expiresAt || session.expiresAt <= Date.now()) return null;
+    return { ...session, token };
+};
+
+const revokeSession = (rawToken) => {
+    const token = String(rawToken || '').trim();
+    if(!token) return;
+    const sessions = read('sessions.json');
+    if(sessions && typeof sessions === 'object' && !Array.isArray(sessions) && sessions[token]) {
+        delete sessions[token];
+        write('sessions.json', sessions);
+    }
+};
 
 // --- Curfew (комендантский час) ---
 // В это время ограничиваем исходящий трафик пользователей и крутим "прокси-слоты".
@@ -534,6 +571,22 @@ io.on('connection', (socket) => {
     let me = null;
     let isAdmin = false;
 
+    const enterAccount = (account, admin, sessionToken) => {
+        me = account;
+        isAdmin = admin;
+        socket.data.username = me.username;
+        socket.data.isAdmin = isAdmin;
+        const safeUser = { ...me, isAdmin, sessionToken };
+        delete safeUser.password;
+        socket.emit('auth_ok', safeUser);
+        const rooms = read('rooms.json');
+        emitRoomsToSocket(socket, rooms);
+        socket.emit('update_dms', getUserDMs(rooms, me.username));
+        socket.emit('clan_self', getSelfClan(me.username));
+        socket.emit('clans_list', getClansSummary());
+        socket.join('lobby');
+    };
+
     socket.on('register', (d) => {
         const u = read('users.json');
         if (u.find(x => x.username === d.username)) return socket.emit('error', 'Ник занят!');
@@ -543,27 +596,68 @@ io.on('connection', (socket) => {
     });
 
     socket.on('login', (d) => {
+        let account;
+        let admin = false;
         if (d.username === ADMIN_LOGIN && d.password === ADMIN_PASS) {
-            me = { username: ADMIN_LOGIN, font: '', avatar: '', bio: 'Системный администратор', clan: null };
-            isAdmin = true;
+            account = { username: ADMIN_LOGIN, font: '', avatar: '', bio: 'Системный администратор', clan: null };
+            admin = true;
         } else {
             const users = read('users.json');
             const user = users.find(x => x.username === d.username && x.password === d.password);
             if (!user) return socket.emit('error', 'Ошибка входа');
             if (user.banned) return socket.emit('error', 'ВЫ ЗАБАНЕНЫ НАВСЕГДА.');
             if(typeof user.clan === 'undefined') user.clan = null;
-            me = user; isAdmin = false;
+            account = user;
         }
 
-        socket.emit('auth_ok', { ...me, isAdmin });
-        socket.data.username = me.username;
-        socket.data.isAdmin = isAdmin;
-        const rooms = read('rooms.json');
-        emitRoomsToSocket(socket, rooms);
-        socket.emit('update_dms', getUserDMs(rooms, me.username));
-        socket.emit('clan_self', getSelfClan(me.username));
-        socket.emit('clans_list', getClansSummary());
-        socket.join('lobby'); // Для общих обновлений
+        const token = createSession(account.username, admin);
+        enterAccount(account, admin, token);
+    });
+
+    // Восстановление входа после обновления страницы или перезапуска приложения.
+    socket.on('resume_session', (rawToken) => {
+        const session = getSession(rawToken);
+        if (!session) return socket.emit('auth_failed');
+
+        let account;
+        let admin = false;
+        if (session.isAdmin) {
+            if (session.username !== ADMIN_LOGIN) {
+                revokeSession(session.token);
+                return socket.emit('auth_failed');
+            }
+            account = { username: ADMIN_LOGIN, font: '', avatar: '', bio: 'Системный администратор', clan: null };
+            admin = true;
+        } else {
+            const users = read('users.json');
+            account = users.find(x => x.username === session.username);
+            if (!account) {
+                revokeSession(session.token);
+                return socket.emit('auth_failed');
+            }
+            if (account.banned) {
+                revokeSession(session.token);
+                socket.emit('error', 'ВЫ ЗАБАНЕНЫ НАВСЕГДА.');
+                return socket.emit('auth_failed');
+            }
+            if (typeof account.clan === 'undefined') account.clan = null;
+        }
+
+        const sessions = read('sessions.json');
+        if (sessions[session.token]) {
+            sessions[session.token].expiresAt = Date.now() + SESSION_TTL_MS;
+            write('sessions.json', sessions);
+        }
+        enterAccount(account, admin, session.token);
+    });
+
+    socket.on('logout_session', (rawToken) => {
+        revokeSession(rawToken);
+        socket.data.username = null;
+        socket.data.isAdmin = false;
+        me = null;
+        isAdmin = false;
+        socket.leave('lobby');
     });
 
     // --- Rooms & DMs ---

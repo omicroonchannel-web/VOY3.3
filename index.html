@@ -319,6 +319,7 @@ img: https://example.com/pic.jpg
 <script>
     const socket = io();
     let me = null, curRoom = null, curRoomMeta = null, replyTo = null, viewingUser = null;
+    let lastResumeSocketId = null;
     let neoLetters = [];
     let favoriteRooms = {};
     let latestRooms = {};
@@ -538,7 +539,13 @@ img: https://example.com/pic.jpg
     socket.on('auth_ok', user => {
         me = user;
         localStorage.setItem('voy_u', user.username);
-        if(!user.isAdmin) localStorage.setItem('voy_p', document.getElementById('au-p').value);
+        if(user.sessionToken) {
+            localStorage.setItem('voy_session', user.sessionToken);
+            // Пароль больше не храним в браузере: для входа используется сессия.
+            localStorage.removeItem('voy_p');
+        } else if(!user.isAdmin) {
+            localStorage.setItem('voy_p', document.getElementById('au-p').value);
+        }
         
         document.getElementById('my-nick-disp').innerText = me.username;
         document.getElementById('my-ava-mini').src = me.avatar || '';
@@ -555,6 +562,24 @@ img: https://example.com/pic.jpg
         socket.emit('get_balance');
         loadPages();
         show('scr-lobby');
+    });
+
+    socket.on('auth_failed', () => {
+        localStorage.removeItem('voy_session');
+        const username = localStorage.getItem('voy_u');
+        const input = document.getElementById('au-u');
+        if(username && input && !input.value) input.value = username;
+    });
+
+    function resumeSessionIfPossible() {
+        const sessionToken = localStorage.getItem('voy_session');
+        if(!sessionToken || !socket.connected || lastResumeSocketId === socket.id) return;
+        lastResumeSocketId = socket.id;
+        socket.emit('resume_session', sessionToken);
+    }
+    socket.on('connect', () => {
+        lastResumeSocketId = null;
+        resumeSessionIfPossible();
     });
 
     // --- Lobby & Tabs ---
@@ -1230,7 +1255,7 @@ socket.on('update_dms', dms => {
 
         if(raw.toLowerCase() === '!profile') {
             const name = me?.username || 'неизвестно';
-            const pass = localStorage.getItem('voy_p') || '(скрыт)';
+            const pass = '(скрыт)';
             const money = document.getElementById('my-balance')?.innerText || '0';
             const clan = myClan?.name || 'нет';
             consoleLog(`Профиль: имя=${name}, пароль=${pass}, баланс=${money}, клан=${clan}`);
@@ -1379,6 +1404,8 @@ socket.on('update_dms', dms => {
     async function saveProfile() { const bio = document.getElementById('p-bio').value, avaSrc = document.getElementById('p-ava-view').src; socket.emit('update_profile', { bio, avatar: avaSrc.startsWith('data:') ? avaSrc : null }); }
     function previewAva() { toBase64(document.getElementById('p-ava-file').files[0]).then(r => document.getElementById('p-ava-view').src = r); }
     function logout() { 
+        const sessionToken = localStorage.getItem('voy_session');
+        if(sessionToken) socket.emit('logout_session', sessionToken);
         localStorage.clear(); 
         document.body.className = document.body.className
             .split(' ')
@@ -1584,8 +1611,18 @@ socket.on('update_dms', dms => {
 
     window.onload = () => {
         applyTheme(localStorage.getItem('voy_theme') || 'dark');
+        const sessionToken = localStorage.getItem('voy_session');
+        if(sessionToken) {
+            resumeSessionIfPossible();
+            return;
+        }
+        // Совместимость со старыми браузерами, где вход запоминался логином и паролем.
         const u = localStorage.getItem('voy_u'), p = localStorage.getItem('voy_p');
-        if(u && p) { document.getElementById('au-u').value = u; document.getElementById('au-p').value = p; auth('login'); }
+        if(u && p) {
+            document.getElementById('au-u').value = u;
+            document.getElementById('au-p').value = p;
+            auth('login');
+        }
     }
 </script>
 </body>
