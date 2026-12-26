@@ -116,7 +116,7 @@ Write-Host "[2/6] Сборка манифеста и ресурсов APK..."
 Invoke-BuildTool "aapt2 link" {
     & $aapt2 link -o $baseApk -I $androidJar --manifest $manifest -R $compiledResources `
         --java (Join-Path $buildDir "gen") --min-sdk-version 24 --target-sdk-version 34 `
-        --version-code 1 --version-name "3.3.0" --auto-add-overlay
+        --version-code 2 --version-name "3.3.0" --auto-add-overlay
 }
 
 Write-Host "[3/6] Компиляция Java..."

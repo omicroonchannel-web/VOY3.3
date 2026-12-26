@@ -51,6 +51,7 @@ import java.util.Locale;
 public class MainActivity extends Activity {
     private static final String PREFS = "voy_prefs";
     private static final String KEY_SERVER = "server_url";
+    private static final String DEFAULT_SERVER = "http://92.248.230.50:3000";
     private static final int FILE_CHOOSER_REQUEST = 4101;
 
     private static final int COLOR_BG = 0xFF121212;
@@ -95,6 +96,8 @@ public class MainActivity extends Activity {
             loadServer(saved);
         } else {
             showSetup(null, false);
+            urlInput.setText(DEFAULT_SERVER);
+            urlInput.setSelection(urlInput.getText().length());
         }
     }
 

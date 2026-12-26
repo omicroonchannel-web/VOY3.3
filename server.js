@@ -1482,7 +1482,11 @@ io.on('connection', (socket) => {
     });
 });
 
-server.listen(3000, () => console.log('VOY v4.0 Messenger Update running on 3000'));
+// По умолчанию сервер слушает все сетевые интерфейсы, чтобы к нему могли
+// подключаться с других устройств. Порт и адрес можно переопределить через PORT и HOST.
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
+server.listen(PORT, HOST, () => console.log(`VOY v4.0 Messenger Update running on http://${HOST}:${PORT}`));
 
 // Фоновый таймер для переключения "прокси-слотов" во время комендантского часа.
 const updateCurfewTimers = () => {
