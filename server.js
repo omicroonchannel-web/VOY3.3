@@ -41,6 +41,9 @@ if (!Array.isArray(SUPPORTED_LANGUAGES) || !SUPPORTED_LANGUAGES.length) {
     SUPPORTED_LANGUAGES = [{ code: 'ru', name: 'русский' }, { code: 'en', name: 'английский' }];
 }
 const SUPPORTED_LANGUAGE_CODES = new Set(SUPPORTED_LANGUAGES.map(l => l.code));
+let I18N_CATALOG = [];
+try { I18N_CATALOG = JSON.parse(fs.readFileSync(path.join(__dirname, 'i18n-catalog.json'), 'utf8')); } catch (e) {}
+if (!Array.isArray(I18N_CATALOG)) I18N_CATALOG = [];
 const readPagesStore = () => {
     const pages = read('pages.json');
     if(pages && !Array.isArray(pages) && typeof pages === 'object' && Object.keys(pages).length) return pages;
@@ -133,83 +136,6 @@ const setUserLanguage = (username, language) => {
     const prefs = readPreferences();
     prefs[username] = { ...(prefs[username] || {}), language };
     write('preferences.json', prefs);
-};
-
-const translateText = async (language, text) => {
-    const source = String(text || '').trim();
-    if(!source) return '';
-    if(language === 'ru') return source;
-    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&dt=t&tl=' +
-        encodeURIComponent(language) + '&q=' + encodeURIComponent(source);
-    // Встроенный fetch (Node 18+) проходит фильтр Google лучше, чем node-fetch v2.
-    const transport = globalThis.fetch || fetch;
-    const response = await transport(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if(!response.ok) throw new Error('translate HTTP ' + response.status);
-    const data = await response.json();
-    if(!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('translate: неожиданный ответ');
-    return data[0].map(segment => segment && segment[0] ? segment[0] : '').join('').trim();
-};
-
-const translateBatch = async (language, texts) => {
-    const result = new Array(texts.length).fill('');
-    const labelled = texts.map((text, index) => `[[[${index}]]] ${text}`).join('\n');
-    const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=ru&dt=t&tl=' +
-        encodeURIComponent(language) + '&q=' + encodeURIComponent(labelled);
-    const transport = globalThis.fetch || fetch;
-    const response = await transport(url, { signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if(!response.ok) throw new Error('translate HTTP ' + response.status);
-    const data = await response.json();
-    if(!Array.isArray(data) || !Array.isArray(data[0])) throw new Error('translate: неожиданный ответ');
-    const joined = data[0].map(segment => segment && segment[0] ? segment[0] : '').join('');
-    const markerRe = /\[\[\[(\d+)\]\]\]\s*([\s\S]*?)(?=\r?\n?\[\[\[\d+\]\]\]|$)/g;
-    let match;
-    while((match = markerRe.exec(joined))) {
-        const index = Number(match[1]);
-        if(index >= 0 && index < texts.length) result[index] = match[2].trim();
-    }
-    // Если пакетный ответ неполный — переводим оставшиеся строки по одной.
-    for(let i = 0; i < texts.length; i++) {
-        if(!result[i]) result[i] = await translateText(language, texts[i]);
-    }
-    return result;
-};
-
-const getTranslations = async (language, rawTexts) => {
-    const texts = [...new Set((Array.isArray(rawTexts) ? rawTexts : [])
-        .map(text => String(text || '').trim())
-        .filter(Boolean))];
-    if(language === 'ru') {
-        const own = {};
-        for(const text of texts) own[text] = text;
-        return own;
-    }
-    const all = read('translations.json');
-    const cache = (all && typeof all === 'object' && !Array.isArray(all)) ? all : {};
-    if(!cache[language] || typeof cache[language] !== 'object' || Array.isArray(cache[language])) cache[language] = {};
-    const bucket = cache[language];
-    const missing = texts.filter(text => !Object.prototype.hasOwnProperty.call(bucket, text));
-    let changed = false;
-    for(let i = 0; i < missing.length; i += 20) {
-        const chunk = missing.slice(i, i + 20);
-        let translated;
-        try {
-            translated = await translateBatch(language, chunk);
-        } catch (e) {
-            // Фолбэк по одному запросу, если пакет не прошёл.
-            translated = [];
-            for(const text of chunk) translated.push(await translateText(language, text));
-        }
-        chunk.forEach((text, index) => {
-            if(translated[index]) {
-                bucket[text] = translated[index];
-                changed = true;
-            }
-        });
-    }
-    if(changed) write('translations.json', cache);
-    const own = {};
-    for(const text of texts) own[text] = bucket[text] || text;
-    return own;
 };
 
 // --- Прочитанные и новые сообщения ---
@@ -465,22 +391,19 @@ app.get('/api/i18n/languages', (req, res) => {
     res.json({ ok: true, default: 'ru', languages: SUPPORTED_LANGUAGES });
 });
 
-app.post('/api/i18n/translate', async (req, res) => {
-    const language = String(req.body?.lang || '').trim();
+app.get('/api/i18n/sources', (req, res) => {
+    res.json({ ok: true, sources: I18N_CATALOG });
+});
+
+app.get('/api/i18n/translations', (req, res) => {
+    const language = String(req.query.lang || '').trim();
     if(!SUPPORTED_LANGUAGE_CODES.has(language)) {
         return res.status(400).json({ ok: false, error: 'Неподдерживаемый язык.' });
     }
-    if(!Array.isArray(req.body?.texts)) {
-        return res.status(400).json({ ok: false, error: 'Не передан список строк.' });
-    }
-    const texts = req.body.texts.slice(0, 250).map(text => String(text || '').slice(0, 1000));
-    try {
-        const translations = await getTranslations(language, texts);
-        return res.json({ ok: true, language, translations });
-    } catch (e) {
-        console.error('Translation failed:', e.message);
-        return res.status(502).json({ ok: false, error: 'Сервис перевода временно недоступен.' });
-    }
+    const all = read('translations.json');
+    const bucket = all && typeof all === 'object' && !Array.isArray(all) && all[language] && typeof all[language] === 'object'
+        ? all[language] : {};
+    res.json({ ok: true, language, translations: bucket });
 });
 
 app.post('/reward', (req, res) => {
@@ -731,7 +654,7 @@ const getDocsContext = () => {
 };
 
 const getMessengerInfo = () => {
-    return `VOY v4.0 Messenger - мессенджер для неографий (конструируемых письменностей).
+    return `VOY v5.0 Messenger - мессенджер для неографий (конструируемых письменностей).
 
 Основные функции:
 - Комнаты и личные сообщения
@@ -751,7 +674,7 @@ const getMessengerInfo = () => {
 
 async function callHuggingFaceAPI(prompt, context = '') {
     try {
-        const systemPrompt = `Ты Нек, бот-документалист мессенджера VOY v4.0. Твоя задача - помогать пользователям разобраться в функциях мессенджера и вести документацию.
+        const systemPrompt = `Ты Нек, бот-документалист мессенджера VOY v5.0. Твоя задача - помогать пользователям разобраться в функциях мессенджера и вести документацию.
 
 ${getMessengerInfo()}
 
@@ -954,6 +877,45 @@ io.on('connection', (socket) => {
         me.language = language;
         reply({ ok: true, language });
         socket.emit('language_changed', { ok: true, language });
+    });
+
+    // Пользователи сами переводят интерфейс: сохраняем присланные строки в словарь языка.
+    socket.on('save_translations', (payload, ack) => {
+        const reply = (data) => { if(typeof ack === 'function') ack(data); };
+        if(!me) return reply({ ok: false, error: 'Требуется вход.' });
+        const language = String(payload?.language || '').trim();
+        if(language === 'ru' || !SUPPORTED_LANGUAGE_CODES.has(language)) {
+            return reply({ ok: false, error: 'Выберите язык, отличный от русского.' });
+        }
+        const incoming = payload?.translations;
+        if(!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+            return reply({ ok: false, error: 'Не переданы переводы.' });
+        }
+        const cache = read('translations.json');
+        const store = (cache && typeof cache === 'object' && !Array.isArray(cache)) ? cache : {};
+        if(!store[language] || typeof store[language] !== 'object' || Array.isArray(store[language])) store[language] = {};
+        const bucket = store[language];
+        const catalog = new Set(I18N_CATALOG);
+        let changed = 0;
+        let handled = 0;
+        for(const [rawSource, rawValue] of Object.entries(incoming)) {
+            if(handled >= 1000) break;
+            const source = String(rawSource).trim();
+            if(!catalog.has(source)) continue;
+            const value = String(rawValue == null ? '' : rawValue).trim().slice(0, 1000);
+            if(!value) {
+                if(Object.prototype.hasOwnProperty.call(bucket, source)) {
+                    delete bucket[source];
+                    changed++;
+                }
+            } else if(bucket[source] !== value) {
+                bucket[source] = value;
+                changed++;
+            }
+            handled++;
+        }
+        if(changed) write('translations.json', store);
+        reply({ ok: true, language, saved: changed, translations: bucket });
     });
 
     // --- Rooms & DMs ---
@@ -1931,7 +1893,7 @@ io.on('connection', (socket) => {
 // подключаться с других устройств. Порт и адрес можно переопределить через PORT и HOST.
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
-server.listen(PORT, HOST, () => console.log(`VOY v4.0 Messenger Update running on http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`VOY v5.0 Messenger Update running on http://${HOST}:${PORT}`));
 
 // Фоновый таймер для переключения "прокси-слотов" во время комендантского часа.
 const updateCurfewTimers = () => {

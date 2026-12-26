@@ -1,6 +1,6 @@
 {
   "name": "voy-neography-chat",
-  "version": "3.3.0",
+  "version": "5.0.0",
   "description": "Chat for constructed scripts",
   "main": "server.js",
   "scripts": {

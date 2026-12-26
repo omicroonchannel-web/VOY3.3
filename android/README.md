@@ -63,7 +63,7 @@ powershell -ExecutionPolicy Bypass -File android\build.ps1
 Ключ отладочной подписи создаётся в `android/.signing/debug.keystore` и не попадает
 в git; промежуточные файлы находятся в `android/build/`.
 
-Пакет: `com.omicroon.voy`, версия `3.3.0` (versionCode `3`), minSdk `24` (Android 7.0),
+Пакет: `com.omicroon.voy`, версия `5.0` (versionCode `3`), minSdk `24` (Android 7.0),
 targetSdk `34`.
 
 Исходники приложения: `android/src/com/omicroon/voy/MainActivity.java`.
