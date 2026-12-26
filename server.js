@@ -81,7 +81,7 @@ const CURFEW_PROXIES = ['proxy-slot-1', 'proxy-slot-2', 'proxy-slot-3'];
 
 // --- Server down (maintenance) ---
 let SERVER_DOWN = false;
-const SERVER_DOWN_MESSAGE = 'server is not aviable now, sorry';
+const SERVER_DOWN_MESSAGE = 'Сервер сейчас недоступен, приносим извинения.';
 
 const isCurfewActive = () => {
     if (!CURFEW_ENABLED) return false;
@@ -183,10 +183,12 @@ app.use(express.json());
 
 app.get(/^\/v([a-z0-9]+)s$/i, (req, res) => {
     ensureOrmolarInfra();
-    const token = normalizeSiteToken(req.params[0]);
+    // В захваченной группе уже лежит сам токен страницы. Повторно разбирать его
+    // как ссылку v...s нельзя: случайный токен может содержать v...s внутри.
+    const token = String(req.params[0] || '').toLowerCase();
     const sites = readPagesStore();
     const site = sites[token];
-    if(!site) return res.status(404).send('Site not found');
+    if(!site) return res.status(404).send('Страница не найдена');
     return res.type('html').send(renderTeaPage(site));
 });
 
@@ -217,9 +219,9 @@ app.get('/pages/index', (req, res) => {
     const filtered = q ? sites.filter(s => (s.fullDomain || '').includes(q) || (s.title || '').toLowerCase().includes(q) || (s.owner || '').toLowerCase().includes(q)) : sites;
     const rows = filtered.slice(0, 500).map(s => {
         const path = `v${s.token}s`;
-        return `<details style="margin:10px 0; background:#161b22; border:1px solid #2b3240; border-radius:10px; padding:10px;"><summary style="cursor:pointer"><b>${escapeHtml(s.fullDomain)}</b> ? ${escapeHtml(s.title || '')} <small>by ${escapeHtml(s.owner || '')}</small></summary><div style="margin-top:10px"><iframe src="/${path}" style="width:100%; height:360px; border:1px solid #2b3240; border-radius:8px; background:#fff"></iframe><div style="margin-top:8px"><a href="/${path}" target="_blank">Open full page</a></div></div></details>`;
+        return `<details style="margin:10px 0; background:#161b22; border:1px solid #2b3240; border-radius:10px; padding:10px;"><summary style="cursor:pointer"><b>${escapeHtml(s.fullDomain)}</b> · ${escapeHtml(s.title || '')} <small>автор: ${escapeHtml(s.owner || '')}</small></summary><div style="margin-top:10px"><iframe src="/${path}" style="width:100%; height:360px; border:1px solid #2b3240; border-radius:8px; background:#fff"></iframe><div style="margin-top:8px"><a href="/${path}" target="_blank">Открыть страницу</a></div></div></details>`;
     }).join('');
-    res.type('html').send(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ormolar Index</title><style>body{font-family:ui-sans-serif,system-ui;background:#0f1115;color:#e7ebf0;margin:0}main{max-width:980px;margin:0 auto;padding:24px}a{color:#80b8ff}input{width:100%;padding:10px;border-radius:8px;border:1px solid #2b3240;background:#161b22;color:#e7ebf0}details summary::-webkit-details-marker{display:none}</style></head><body><main><h1>Ormolar Index</h1><form method="get"><input name="q" value="${escapeHtml(q)}" placeholder="search domain/title/owner"></form>${rows || '<div style="opacity:.7;margin-top:10px">No pages</div>'}</main></body></html>`);
+    res.type('html').send(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="icon" type="image/png" href="/VOY.png"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Каталог страниц</title><style>body{font-family:ui-sans-serif,system-ui;background:#0f1115;color:#e7ebf0;margin:0}main{max-width:980px;margin:0 auto;padding:24px}a{color:#80b8ff}input{width:100%;padding:10px;border-radius:8px;border:1px solid #2b3240;background:#161b22;color:#e7ebf0}details summary::-webkit-details-marker{display:none}</style></head><body><main><h1>Каталог страниц</h1><form method="get"><input name="q" value="${escapeHtml(q)}" placeholder="Поиск по домену, названию или автору"></form>${rows || '<div style="opacity:.7;margin-top:10px">Страниц пока нет</div>'}</main></body></html>`);
 });
 
 
@@ -241,11 +243,21 @@ app.post('/reward', (req, res) => {
     io.emit('users_update');
     return res.json({ ok: true, balance: users[idx].balance });
 });
-const normalizeRoomToken = (raw) => {
+// Возвращает допустимые варианты токена: как есть и без обёртки v...r / v...s.
+// Вариант «как есть» важен: сам случайный токен может содержать сочетание v...r
+// или v...s, и его нельзя повторно обрезать как обёртку.
+const tokenCandidates = (raw) => {
     const s = String(raw || '').trim().toLowerCase();
-    if(!s) return '';
-    const m = s.match(/v([a-z0-9]+)r/);
-    return m ? m[1] : s.replace(/[^a-z0-9]/g, '');
+    if(!s) return [];
+    const compact = s.replace(/[^a-z0-9]/g, '');
+    const out = [];
+    const add = (value) => { if(value && !out.includes(value)) out.push(value); };
+    add(compact);
+    const roomMatch = s.match(/(?:^|\/)v([a-z0-9]+)r\/?$/i);
+    if(roomMatch) add(roomMatch[1]);
+    const siteMatch = s.match(/(?:^|\/)v([a-z0-9]+)s\/?$/i);
+    if(siteMatch) add(siteMatch[1]);
+    return out;
 };
 
 const escapeHtml = (v) => String(v || '')
@@ -259,13 +271,6 @@ const safeUrl = (u) => {
     const v = String(u || '').trim();
     if(/^https?:\/\//i.test(v)) return v;
     return '';
-};
-
-const normalizeSiteToken = (raw) => {
-    const s = String(raw || '').trim().toLowerCase();
-    if(!s) return '';
-    const m = s.match(/v([a-z0-9]+)s/);
-    return m ? m[1] : s.replace(/[^a-z0-9]/g, '');
 };
 
 const parseDomainInput = (raw) => {
@@ -282,7 +287,7 @@ const compileTea = (tea) => {
     const body = [];
     const fonts = [];
     let currentFont = '';
-    let title = 'TEA Site';
+    let title = '';
 
     for(const line of lines) {
         const t = line.trim();
@@ -325,9 +330,9 @@ const renderTeaPage = (site) => {
     }
     const fontPrefix = (site.fonts || []).map(f => `'${String(f).replace(/'/g, "")}'`).join(', ');
     const family = fontPrefix ? `${fontPrefix}, ui-sans-serif, system-ui` : 'ui-sans-serif, system-ui';
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="icon" type="image/png" href="/VOY.png"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(site.title || site.fullDomain)}</title>
-<style>body{margin:0;background:#111;color:#eee;font-family:${family}}main{max-width:960px;margin:0 auto;padding:24px}a{color:#7cb7ff}h1,h2,h3{margin:0 0 12px}p{line-height:1.55}small{opacity:.7}</style></head><body><main><small>${escapeHtml(site.fullDomain)} ? by ${escapeHtml(site.owner)}</small>${pageHtml}</main></body></html>`;
+<style>body{margin:0;background:#111;color:#eee;font-family:${family}}main{max-width:960px;margin:0 auto;padding:24px}a{color:#7cb7ff}h1,h2,h3{margin:0 0 12px}p{line-height:1.55}small{opacity:.7}</style></head><body><main><small>${escapeHtml(site.fullDomain)} · автор: ${escapeHtml(site.owner)}</small>${pageHtml}</main></body></html>`;
 };
 
 // Утилита для фильтрации комнат: публичные отдельно, ЛС отдельно
@@ -539,7 +544,7 @@ io.on('connection', (socket) => {
 
     socket.on('login', (d) => {
         if (d.username === ADMIN_LOGIN && d.password === ADMIN_PASS) {
-            me = { username: ADMIN_LOGIN, font: '', avatar: '', bio: 'System Administrator', clan: null };
+            me = { username: ADMIN_LOGIN, font: '', avatar: '', bio: 'Системный администратор', clan: null };
             isAdmin = true;
         } else {
             const users = read('users.json');
@@ -677,13 +682,14 @@ io.on('connection', (socket) => {
         }
 
         const roomAdmins = r.admins || [];
-        if(r.isClosed && !isAdmin && r.owner !== me.username && !roomAdmins.includes(me.username) && r.token && r.token !== normalizeRoomToken(d.token)) {
+        const suppliedTokens = tokenCandidates(d.token);
+        if(r.isClosed && !isAdmin && r.owner !== me.username && !roomAdmins.includes(me.username) && r.token && !suppliedTokens.includes(r.token)) {
             return socket.emit('error', '\u041d\u0435\u0432\u0435\u0440\u043d\u044b\u0439 \u0442\u043e\u043a\u0435\u043d \u0433\u0440\u0443\u043f\u043f\u044b.');
         }
 
         if(!r.isDm && r.password && !isAdmin && r.owner !== me.username) {
             if(!r.isDm && r.password && !isAdmin) {
-                if(!d.password || String(r.password) !== String(d.password)) return socket.emit('error', '???????? ??????!');
+                if(!d.password || String(r.password) !== String(d.password)) return socket.emit('error', 'Неверный пароль!');
             }
         }
         
@@ -699,12 +705,12 @@ io.on('connection', (socket) => {
 
     socket.on('join_by_token', (rawToken) => {
         if(!me) return;
-        const token = normalizeRoomToken(rawToken);
-        if(!token) return socket.emit('error', 'Неверный токен.');
+        const candidates = tokenCandidates(rawToken);
+        if(!candidates.length) return socket.emit('error', 'Неверный токен.');
         const rooms = read('rooms.json');
-        const room = Object.values(rooms).find(x => x.isClosed && x.token === token);
+        const room = Object.values(rooms).find(x => x.isClosed && candidates.includes(x.token));
         if(!room) return socket.emit('error', 'Закрытая комната по токену не найдена.');
-        socket.emit('token_resolved', { id: room.id, token });
+        socket.emit('token_resolved', { id: room.id, token: room.token });
     });
 
 
@@ -732,9 +738,10 @@ io.on('connection', (socket) => {
         ensureOrmolarInfra();
         const domainRaw = payload?.domain;
         const teaCode = String(payload?.teaCode || '').trim();
+        const requestedTitle = String(payload?.title || '').trim();
         const parsedDomain = parseDomainInput(domainRaw);
-        if(!parsedDomain) return socket.emit('error', 'Invalid domain. Use name.zone or name');
-        if(!teaCode) return socket.emit('error', 'TEA code is empty.');
+        if(!parsedDomain) return socket.emit('error', 'Неверный домен. Используйте имя.зона или имя.');
+        if(!teaCode) return socket.emit('error', 'Код TEA не указан.');
 
         const zones = read('zones.json');
         if(!zones.includes(parsedDomain.zone)) {
@@ -752,7 +759,7 @@ io.on('connection', (socket) => {
         }
 
         if(existingToken && sites[existingToken].owner !== me.username && !isAdmin) {
-            return socket.emit('error', 'Domain already owned by another user.');
+            return socket.emit('error', 'Этот домен уже занят другим пользователем.');
         }
 
         let token = existingToken || generateToken();
@@ -761,13 +768,14 @@ io.on('connection', (socket) => {
         const compiled = compileTea(teaCode);
         const now = new Date().toISOString();
         const prev = existingToken ? sites[existingToken] : null;
+        const title = (requestedTitle || compiled.title || prev?.title || parsedDomain.fullDomain).slice(0, 200);
         sites[token] = {
             token,
             domain: parsedDomain.name,
             zone: parsedDomain.zone,
             fullDomain: parsedDomain.fullDomain,
             owner: prev?.owner || me.username,
-            title: compiled.title || parsedDomain.fullDomain,
+            title,
             teaCode,
             html: compiled.html,
             fonts: compiled.fonts,
@@ -788,16 +796,16 @@ io.on('connection', (socket) => {
     socket.on('delete_site', (rawKey) => {
         if(!me) return;
         ensureOrmolarInfra();
-        if(!isAdmin && me.username !== ADMIN_LOGIN) return socket.emit('error', 'Only Omikrun can delete sites.');
+        if(!isAdmin && me.username !== ADMIN_LOGIN) return socket.emit('error', 'Удалять страницы может только Омикрун.');
         const key = String(rawKey || '').trim().toLowerCase();
-        if(!key) return socket.emit('error', 'Empty key.');
+        if(!key) return socket.emit('error', 'Не указан домен или токен.');
 
         const sites = readPagesStore();
-        let token = normalizeSiteToken(key);
+        let token = tokenCandidates(key).find(candidate => !!sites[candidate]) || '';
         if(!sites[token]) {
             token = Object.keys(sites).find(t => (sites[t].fullDomain || '').toLowerCase() === key || (sites[t].domain || '').toLowerCase() === key) || '';
         }
-        if(!token || !sites[token]) return socket.emit('error', 'Site not found.');
+        if(!token || !sites[token]) return socket.emit('error', 'Страница не найдена.');
 
         const domain = sites[token].fullDomain;
         delete sites[token];
@@ -838,8 +846,8 @@ io.on('connection', (socket) => {
     socket.on('publish_teapg', (pkg) => {
         if(!me) return;
         const ok = publishTeapgPacket(pkg || {}, me.username);
-        if(!ok) return socket.emit('error', 'Invalid TEAPG payload.');
-        socket.emit('alert', 'TEAPG broadcasted.');
+        if(!ok) return socket.emit('error', 'Некорректные данные TEAPG.');
+        socket.emit('alert', 'Рассылка TEAPG выполнена.');
     });
 
     socket.on('set_curfew', (payload) => {
@@ -884,10 +892,10 @@ io.on('connection', (socket) => {
                 const json = Buffer.from(base64, 'base64').toString('utf8');
                 const pkg = JSON.parse(json);
                 const ok = publishTeapgPacket(pkg || {}, me.username);
-                if(!ok) return socket.emit('error', 'Invalid .teapg payload.');
-                return socket.emit('alert', '.teapg replicated to handler clients.');
+                if(!ok) return socket.emit('error', 'Некорректные данные .teapg.');
+                return socket.emit('alert', '.teapg-файл отправлен обработчикам.');
             } catch (e) {
-                return socket.emit('error', 'Failed to parse .teapg file.');
+                return socket.emit('error', 'Не удалось обработать .teapg-файл.');
             }
         }
 
@@ -904,7 +912,7 @@ io.on('connection', (socket) => {
             if(tokenCmd) {
                 if(!r.isClosed) return socket.emit('error', '\u042d\u0442\u043e \u043d\u0435 \u0437\u0430\u043a\u0440\u044b\u0442\u0430\u044f \u0433\u0440\u0443\u043f\u043f\u0430.');
                 if(r.owner !== me.username && !isAdmin) return socket.emit('error', '\u0422\u043e\u043b\u044c\u043a\u043e \u0432\u043b\u0430\u0434\u0435\u043b\u0435\u0446 \u043c\u043e\u0436\u0435\u0442 \u0443\u0437\u043d\u0430\u0442\u044c \u0442\u043e\u043a\u0435\u043d.');
-                socket.emit('alert', 'Токен группы: v' + (r.token || 'N/A') + 'r');
+                socket.emit('alert', 'Токен группы: v' + (r.token || 'нет') + 'r');
                 return;
             }
             // !\u0433\u043e\u043b\u043e\u0441(\u0442\u0435\u043a\u0441\u0442) ? \u0440\u0430\u0441\u0441\u044b\u043b\u043a\u0430 \u0432\u0441\u0435\u043c \u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u0435\u043b\u044f\u043c (\u0442\u043e\u043b\u044c\u043a\u043e \u041e\u043c\u0438\u043a\u0440\u0443\u043d/\u0430\u0434\u043c\u0438\u043d)
@@ -1138,7 +1146,7 @@ io.on('connection', (socket) => {
     socket.on('get_other_profile', (username) => {
         if(!me) return;
         if(username === ADMIN_LOGIN) {
-            socket.emit('show_other_profile', { username: ADMIN_LOGIN, bio: "System Administrator", avatar: "", isBanned: false });
+            socket.emit('show_other_profile', { username: ADMIN_LOGIN, bio: "Системный администратор", avatar: "", isBanned: false });
             return;
         }
         const users = read('users.json');

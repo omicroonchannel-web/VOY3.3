@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VOY v4.0 | Messenger</title>
+    <title>VOY v4.0 | Мессенджер</title>
     <link rel="icon" type="image/png" href="/VOY.png">
     <script src="/socket.io/socket.io.js"></script>
     <style>
@@ -82,12 +82,12 @@
             <img src="/VOY.png" alt="VOY" class="voy-logo">
             <img id="my-ava-mini" class="ava" onclick="show('scr-profile')">
             <div style="flex:1; display:flex; align-items:center; gap:10px">
-                <div><b id="my-nick-disp">User</b> <span id="admin-tag" style="display:none" class="badge-admin">ADMIN</span></div>
+                <div><b id="my-nick-disp">Пользователь</b> <span id="admin-tag" style="display:none" class="badge-admin">АДМИН</span></div>
                 <div style="font-size:0.9em; opacity:0.9">Ъмън: <b id="my-balance">0</b></div>
                 <button class="btn-small" onclick="openShop()">Магазин</button>
             </div>
             <div id="curfew-indicator" style="font-size:0.7em; padding:2px 6px; border-radius:6px; background:#8e44ad; color:#fff; display:none; text-align:center;">
-                CURFEW
+                КОМЕНДАНТСКИЙ ЧАС
             </div>
             <button class="btn-small" onclick="show('scr-clans')">КЛАНЫ</button>
             <button class="btn-small" onclick="show('scr-neo')">НЕО</button>
@@ -112,8 +112,8 @@
             <div class="tab active-tab" data-tab="rooms" onclick="switchTab('rooms')">Комнаты</div>
             <div class="tab" data-tab="dms" onclick="switchTab('dms')">ЛС</div>
             <div class="tab" data-tab="favorites" onclick="switchTab('favorites')">ИЗБРАННОЕ</div>
-            <div class="tab" data-tab="pages" onclick="switchTab('pages')">Pages</div>
-            <div class="tab" data-tab="console" onclick="switchTab('console')">Console</div>
+            <div class="tab" data-tab="pages" onclick="switchTab('pages')">Страницы</div>
+            <div class="tab" data-tab="console" onclick="switchTab('console')">Консоль</div>
         </div>
 
         <div id="list-rooms" class="list-section active-list"></div>
@@ -122,28 +122,31 @@
         <div id="list-pages" class="list-section">
             <div style="padding:10px">
                 <div class="row" style="margin-bottom:6px">
-                    <input id="pages-q" placeholder="Search pages..." style="margin:0" oninput="renderPages()">
-                    <button class="btn-small" onclick="loadPages()" style="width:auto">Refresh</button>
+                    <input id="pages-q" placeholder="Поиск страниц..." style="margin:0" oninput="renderPages()">
+                    <button class="btn-small" onclick="loadPages()" style="width:auto">Обновить</button>
                 </div>
                 <div style="background:var(--panel-4); padding:8px; border-radius:8px; margin-bottom:8px;">
                     <div class="row">
-                        <input id="pages-domain" placeholder="Domain (e.g. mypage.orm)" style="margin:0">
-                        <input id="pages-title" placeholder="Title" style="margin:0">
+                        <input id="pages-domain" placeholder="Домен (например, mypage.orm)" style="margin:0">
+                        <input id="pages-title" placeholder="Заголовок (необязательно)" maxlength="200" style="margin:0">
                     </div>
-                    <textarea id="pages-tea" placeholder="TEA code..." style="height:110px; margin-top:6px; font-family:Consolas,monospace"></textarea>
-                    <button class="btn-small" onclick="saveLocalPage()" style="width:auto">Save Local Page</button>
+                    <textarea id="pages-tea" placeholder="Код TEA..." style="height:110px; margin-top:6px; font-family:Consolas,monospace"></textarea>
+                    <div class="row" style="align-items:center">
+                        <button id="pages-publish-btn" class="btn-small" onclick="publishPage()" style="width:auto">Опубликовать страницу</button>
+                        <span id="pages-status" role="status" aria-live="polite" style="font-size:0.85em"></span>
+                    </div>
                 </div>
                 <div id="pages-list"></div>
                 <details style="margin-top:8px; background:var(--panel-4); padding:8px; border-radius:8px;">
-                    <summary style="cursor:pointer"><b>TEA Guide</b></summary>
-                    <pre style="white-space:pre-wrap; font-family:Consolas,monospace; font-size:0.85em; margin:8px 0 0 0;">title: My Page
+                    <summary style="cursor:pointer"><b>Справка по TEA</b></summary>
+                    <pre style="white-space:pre-wrap; font-family:Consolas,monospace; font-size:0.85em; margin:8px 0 0 0;">title: Моя страница
 font: "Segoe UI"
-h1: Hello
-h2: Subtitle
-h3: Section
+h1: Привет
+h2: Подзаголовок
+h3: Раздел
 link: OpenAI|https://openai.com
 img: https://example.com/pic.jpg
-Plain text line.</pre>
+Обычный текст.</pre>
                 </details>
             </div>
         </div>
@@ -151,21 +154,21 @@ Plain text line.</pre>
         <div id="list-console" class="list-section">
             <div style="padding:10px">
                 <pre id="console-help" style="font-size:0.85em; opacity:0.9; margin:0 0 6px 0; white-space:pre-wrap; font-family:Consolas,monospace">+--------------------------------+
-| TEA CONSOLE                    |
+| КОНСОЛЬ TEA                    |
 +--------------------------------+
-!zkv(token) = get closed room
-!create(type "title") = create room
-!postsite(domain) = publish TEA page
-!delsite(domain|token) = delete page (Omikrun)
-!menu = menu call
-!profile = show your profile(name, password, money, clan)
-!calculate(number action number) = calculates a mathematical expression</pre>
-                <textarea id="console-tea" placeholder="TEA code here..." style="height:120px; margin-bottom:6px; font-family:Consolas,monospace"></textarea>
+!zkv(токен) = войти в закрытую комнату
+!create(тип "название") = создать комнату
+!postsite(домен) = опубликовать страницу TEA
+!delsite(домен|токен) = удалить страницу (Омикрун)
+!menu = справка по командам
+!profile = показать профиль (имя, пароль, деньги, клан)
+!calculate(число действие число) = вычислить выражение</pre>
+                <textarea id="console-tea" placeholder="Код TEA..." style="height:120px; margin-bottom:6px; font-family:Consolas,monospace"></textarea>
                 <textarea id="console-out" readonly style="height:180px; margin-bottom:6px; font-family:Consolas,monospace"></textarea>
                 <div id="console-links" style="margin-bottom:6px; font-size:0.9em"></div>
                 <div class="row">
-                    <input id="console-in" placeholder="Command..." style="margin:0" onkeydown="if(event.key==='Enter'){event.preventDefault();runConsoleCommand();}">
-                    <button onclick="runConsoleCommand()" style="width:auto">Run</button>
+                    <input id="console-in" placeholder="Команда..." style="margin:0" onkeydown="if(event.key==='Enter'){event.preventDefault();runConsoleCommand();}">
+                    <button onclick="runConsoleCommand()" style="width:auto">Выполнить</button>
                 </div>
             </div>
         </div>
@@ -229,14 +232,14 @@ Plain text line.</pre>
         <div class="header"><button onclick="show('scr-lobby')">←</button><b>Пользователь</b></div>
         <div style="padding:20px; text-align:center">
             <img id="oth-ava" style="width:100px; height:100px; border-radius:50%; background:var(--panel-3); object-fit:cover">
-            <h2 id="oth-nick">User</h2>
+            <h2 id="oth-nick">Пользователь</h2>
             <button onclick="startDM()" style="background:var(--primary); margin-bottom:15px;">✉️ НАПИСАТЬ СООБЩЕНИЕ</button>
             
             <div id="oth-bio" style="background:var(--panel-3); padding:10px; border-radius:8px; margin:10px 0; white-space: pre-wrap;"></div>
             <div id="oth-font-info" style="color:var(--muted)"></div>
             
             <div id="admin-controls" style="display:none; margin-top:20px; border-top:1px solid var(--border-strong); padding-top:10px;">
-                <h3 style="color:var(--danger)">Admin Zone</h3>
+                <h3 style="color:var(--danger)">Зона администратора</h3>
                 <button onclick="banCurrentViewedUser()" class="btn-danger">ЗАБАНИТЬ ПОЛЬЗОВАТЕЛЯ</button>
             </div>
         </div>
@@ -307,8 +310,8 @@ Plain text line.</pre>
     </div>
     <div id="server-down-overlay" style="position:fixed; inset:0; background:rgba(0,0,0,0.9); display:none; align-items:center; justify-content:center; z-index:9999;">
         <div style="text-align:center; color:#fff; max-width:90%;">
-            <img src="/холмы-холмы.jpg" alt="server down" style="max-width:100%; border-radius:12px; margin-bottom:16px; box-shadow:0 10px 30px rgba(0,0,0,0.6);">
-            <div style="font-size:1.1em; font-weight:bold;">server is not aviable now, sorry</div>
+            <img src="/холмы-холмы.jpg" alt="Сервер недоступен" style="max-width:100%; border-radius:12px; margin-bottom:16px; box-shadow:0 10px 30px rgba(0,0,0,0.6);">
+            <div style="font-size:1.1em; font-weight:bold;">Сервер сейчас недоступен, приносим извинения.</div>
         </div>
     </div>
 </div>
@@ -326,11 +329,10 @@ Plain text line.</pre>
     let clanRequests = [];
     let pendingConsoleFavorite = null;
     let latestSites = [];
-    let localPages = [];
 
     // --- Helpers ---
     let curfewState = { active: false, limitBytesPerMinute: 0, proxy: null };
-    let serverState = { down: false, message: 'server is not aviable now, sorry' };
+    let serverState = { down: false, message: 'Сервер сейчас недоступен, приносим извинения.' };
 
     function registerUserFont(username, fontPath) {
         if(!fontPath || document.getElementById(`style-${username}`)) return;
@@ -416,7 +418,7 @@ Plain text line.</pre>
             favoriteRooms[entry.id] = {
                 id: entry.id,
                 source: entry.source || 'rooms',
-                title: entry.title || 'Untitled',
+                title: entry.title || 'Без названия',
                 mode: entry.mode || 'chat',
                 hasPass: !!entry.hasPass
             };
@@ -428,7 +430,7 @@ Plain text line.</pre>
     function favoriteBtn(roomId, payload) {
         const active = isFavoriteRoom(roomId);
         const bg = active ? '#1f8b4d' : '#27ae60';
-        const title = active ? 'Remove from favorites' : 'Add to favorites';
+        const title = active ? 'Убрать из избранного' : 'Добавить в избранное';
         return `<button class="btn-small" title="${title}" style="float:right; margin-left:6px; background:${bg}" onclick='toggleFavoriteRoom(${JSON.stringify(payload)}, event)'>&#128220;</button>`;
     }
 
@@ -492,8 +494,8 @@ Plain text line.</pre>
             return;
         }
         const mb = (curfewState.limitBytesPerMinute || 0) / (1024*1024);
-        const proxy = curfewState.proxy ? ` • ${curfewState.proxy}` : '';
-        el.textContent = `CURFEW ${mb || 0}MB/min${proxy}`;
+        const proxy = curfewState.proxy ? ` • ${String(curfewState.proxy).replace(/^proxy-slot-/i, 'прокси-слот-')}` : '';
+        el.textContent = `КОМЕНДАНТСКИЙ ЧАС: ${mb || 0} МБ/мин${proxy}`;
         el.style.display = 'block';
     }
 
@@ -551,7 +553,6 @@ Plain text line.</pre>
         renderNeoLetters();
         socket.emit('get_clans');
         socket.emit('get_balance');
-        loadLocalPages();
         loadPages();
         show('scr-lobby');
     });
@@ -663,7 +664,7 @@ socket.on('update_dms', dms => {
             row.style = 'padding:8px; background:var(--panel-3); border-radius:6px; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; gap:8px;';
             const left = document.createElement('div');
             const name = document.createElement('b');
-            name.innerText = r.user || 'Unknown';
+            name.innerText = r.user || 'Неизвестный';
             const meta = document.createElement('div');
             meta.style = 'font-size:0.8em; opacity:0.7;';
             meta.innerText = r.time ? new Date(r.time).toLocaleString() : '';
@@ -879,7 +880,7 @@ socket.on('update_dms', dms => {
             saveFavorites();
             renderFavorites();
             pendingConsoleFavorite = null;
-            consoleLog('???????? ??????? Run ? Run.');
+            consoleLog('Комната добавлена в избранное.');
         }
         updatePinUI(r.pinned);
         show('scr-chat');
@@ -902,12 +903,11 @@ socket.on('update_dms', dms => {
     });
 
     function joinByToken(token) {
-        const raw = String(token || '').trim().toLowerCase();
+        const raw = String(token || '').trim();
         if(!raw) return;
-        const match = raw.match(/v([a-z0-9]+)r/);
-        const cleanToken = match ? match[1] : raw.replace(/[^a-z0-9]/g, '');
-        if(!cleanToken) return;
-        socket.emit('join_by_token', cleanToken);
+        // Сервер сам проверит токен и найдёт комнату. Не обрезаем токен на клиенте:
+        // случайный токен может содержать сочетание v...r и тогда превратится в обрывок.
+        socket.emit('join_by_token', raw);
     }
 
     function startReply(id, txt, user) {
@@ -1001,17 +1001,17 @@ socket.on('update_dms', dms => {
         const canManage = (me.username === m.roomOwner || roomAdmins.includes(me.username) || me.isAdmin) && !isSys;
         if(canManage) {
             adminTools = `<button class="btn-small btn-danger" onclick="delMsg('${m.id}')">&#128465;</button> 
-                          <button class="btn-small" onclick="pinMsg('${m.id}')">Pin</button>`;
+                          <button class="btn-small" onclick="pinMsg('${m.id}')">Закрепить</button>`;
         }
         
-        const userDisplay = isSys ? `<b>SYSTEM</b>` : `<span onclick="viewProfile('${m.user}')" style="cursor:pointer; font-weight:bold">${m.user}</span>`;
+        const userDisplay = isSys ? `<b>СИСТЕМА</b>` : `<span onclick="viewProfile('${m.user}')" style="cursor:pointer; font-weight:bold">${m.user}</span>`;
 
         d.innerHTML = `${replyHtml}
                        <div style="font-size:0.7em; opacity:0.6; display:flex; justify-content:space-between">
                            ${userDisplay} <span>${m.time}</span>
                        </div>
                        ${content}
-                       ${!isSys ? `<div class="msg-tools"><button class="btn-small" onclick="startReply('${m.id}', '${m.type==='text'?m.text:'[File]'}', '${m.user}')">↩</button>${adminTools}</div>` : ''}`;
+                       ${!isSys ? `<div class="msg-tools"><button class="btn-small" onclick="startReply('${m.id}', '${m.type==='text'?m.text:'[Файл]'}', '${m.user}')">↩</button>${adminTools}</div>` : ''}`;
         
         d.querySelectorAll('.token-link').forEach(a => {
             a.addEventListener('click', (e) => {
@@ -1081,79 +1081,56 @@ socket.on('update_dms', dms => {
         renderFavorites();
     });
 
-    function getLocalPagesKey() {
-        return me ? `voy_local_pages_${me.username}` : 'voy_local_pages_guest';
+    let pagePublishPending = false;
+    let pagePublishTimer = null;
+
+    function setPagesStatus(message, kind) {
+        const el = document.getElementById('pages-status');
+        if(!el) return;
+        el.textContent = message || '';
+        el.style.color = kind === 'error' ? 'var(--danger)' : kind === 'success' ? '#2ecc71' : 'var(--muted)';
     }
 
-    function loadLocalPages() {
-        try {
-            const raw = localStorage.getItem(getLocalPagesKey());
-            const arr = raw ? JSON.parse(raw) : [];
-            localPages = Array.isArray(arr) ? arr : [];
-        } catch {
-            localPages = [];
+    function setPagePublishBusy(busy) {
+        pagePublishPending = !!busy;
+        if(pagePublishTimer) {
+            clearTimeout(pagePublishTimer);
+            pagePublishTimer = null;
+        }
+        const btn = document.getElementById('pages-publish-btn');
+        if(btn) {
+            btn.disabled = pagePublishPending;
+            btn.textContent = pagePublishPending ? 'Публикация...' : 'Опубликовать страницу';
+        }
+        if(pagePublishPending) {
+            pagePublishTimer = setTimeout(() => {
+                if(!pagePublishPending) return;
+                setPagePublishBusy(false);
+                setPagesStatus('Публикация занимает слишком много времени. Проверьте соединение и попробуйте ещё раз.', 'error');
+            }, 15000);
         }
     }
 
-    function persistLocalPages() {
-        localStorage.setItem(getLocalPagesKey(), JSON.stringify(localPages));
-    }
-
-    function compileTeaLocal(tea, title, domain) {
-        const lines = String(tea || '').split(/\r?\n/);
-        const out = [];
-        let curFont = '';
-        for(const line of lines) {
-            const t = line.trim();
-            if(!t) { out.push('<div style="height:8px"></div>'); continue; }
-            if(/^font:/i.test(t)) { curFont = t.slice(5).trim(); continue; }
-            const open = curFont ? `<div style="font-family:${curFont.replace(/"/g,'')}">` : '';
-            const close = curFont ? '</div>' : '';
-            const esc = t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-            if(/^h1:/i.test(t)) out.push(`${open}<h1>${esc.slice(3).trim()}</h1>${close}`);
-            else if(/^h2:/i.test(t)) out.push(`${open}<h2>${esc.slice(3).trim()}</h2>${close}`);
-            else if(/^h3:/i.test(t)) out.push(`${open}<h3>${esc.slice(3).trim()}</h3>${close}`);
-            else if(/^link:/i.test(t)) {
-                const raw = t.slice(5).trim();
-                const parts = raw.split('|');
-                const txt = (parts[0] || 'link').trim();
-                const url = (parts[1] || parts[0] || '').trim();
-                if(/^https?:\/\//i.test(url)) out.push(`${open}<p><a href="${url}" target="_blank" rel="noopener">${txt}</a></p>${close}`);
-            } else if(/^img:/i.test(t)) {
-                const u = t.slice(4).trim();
-                if(/^https?:\/\//i.test(u)) out.push(`<img src="${u}" style="max-width:100%;border-radius:8px">`);
-            } else {
-                out.push(`${open}<p>${esc}</p>${close}`);
-            }
+    function publishPage() {
+        if(pagePublishPending) return;
+        if(!me) {
+            setPagesStatus('Войдите, чтобы публиковать страницы.', 'error');
+            return;
         }
-        return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title || domain || 'Local Page'}</title><style>body{margin:0;background:#111;color:#eee;font-family:ui-sans-serif,system-ui}main{max-width:920px;margin:0 auto;padding:24px}a{color:#80b8ff}</style></head><body><main><small>${domain || 'local'}</small>${out.join('\n')}</main></body></html>`;
-    }
-
-    function saveLocalPage() {
         const domain = (document.getElementById('pages-domain')?.value || '').trim().toLowerCase();
         const title = (document.getElementById('pages-title')?.value || '').trim();
-        const tea = (document.getElementById('pages-tea')?.value || '').trim();
-        if(!domain) return alert('Domain is required');
-        if(!tea) return alert('TEA code is required');
-        const renderedHtml = compileTeaLocal(tea, title, domain);
-        const id = 'local_' + Date.now();
-        const existingIdx = localPages.findIndex(x => x.domain === domain);
-        const rec = { id, token: '', domain, title: title || domain, owner: me?.username || 'local', path: '', url: '', renderedHtml, updatedAt: new Date().toISOString(), local: true };
-        if(existingIdx >= 0) localPages[existingIdx] = { ...localPages[existingIdx], ...rec };
-        else localPages.unshift(rec);
-        persistLocalPages();
-        renderPages();
-    }
-
-    function deleteLocalPage(id, e) {
-        if(e) e.stopPropagation();
-        localPages = localPages.filter(x => x.id !== id);
-        persistLocalPages();
-        renderPages();
+        const teaCode = (document.getElementById('pages-tea')?.value || '').trim();
+        if(!domain) return setPagesStatus('Укажите домен.', 'error');
+        if(!/^[a-z0-9-]{1,32}(?:\.[a-z0-9-]{2,16})?$/i.test(domain)) {
+            return setPagesStatus('Неверный домен. Используйте имя.зона или имя (например, mypage.orm).', 'error');
+        }
+        if(!teaCode) return setPagesStatus('Укажите код TEA.', 'error');
+        setPagePublishBusy(true);
+        setPagesStatus('Публикация...', 'info');
+        socket.emit('post_site', { domain, title, teaCode });
     }
 
     function loadPages() {
-        loadLocalPages();
         renderPages();
         socket.emit('list_sites');
         fetch('/pages/index.json')
@@ -1170,10 +1147,8 @@ socket.on('update_dms', dms => {
                     renderedHtml: '',
                     updatedAt: x.updatedAt || ''
                 }));
-                if(mapped.length) {
-                    latestSites = mapped;
-                    renderPages();
-                }
+                latestSites = mapped;
+                renderPages();
             })
             .catch(() => {});
     }
@@ -1182,12 +1157,10 @@ socket.on('update_dms', dms => {
         const list = document.getElementById('pages-list');
         if(!list) return;
         const q = (document.getElementById('pages-q')?.value || '').trim().toLowerCase();
-        const remote = (latestSites || []).map(x => ({ ...x, local: false }));
-        const local = (localPages || []).map(x => ({ ...x, local: true }));
-        const items = [...local, ...remote].filter(s => !q || (s.domain || '').toLowerCase().includes(q) || (s.title || '').toLowerCase().includes(q) || (s.owner || '').toLowerCase().includes(q));
+        const items = (latestSites || []).filter(s => !q || (s.domain || '').toLowerCase().includes(q) || (s.title || '').toLowerCase().includes(q) || (s.owner || '').toLowerCase().includes(q));
         list.innerHTML = '';
         if(items.length === 0) {
-            list.innerHTML = '<div style="color:var(--muted); padding:8px">No pages found</div>';
+            list.innerHTML = '<div style="color:var(--muted); padding:8px">Страниц не найдено</div>';
             return;
         }
         items.forEach(site => {
@@ -1196,8 +1169,13 @@ socket.on('update_dms', dms => {
 
             const sum = document.createElement('summary');
             sum.style = 'cursor:pointer; list-style:none;';
-            const localBadge = site.local ? ' <span style="font-size:0.75em; opacity:0.7">[local]</span>' : '';
-            sum.innerHTML = `<b>${site.domain}</b>${localBadge}<div style="font-size:0.8em; opacity:0.75">${site.title || ''} ? by ${site.owner || ''}</div>`;
+            const domainLabel = document.createElement('b');
+            domainLabel.textContent = site.domain || '';
+            const meta = document.createElement('div');
+            meta.style = 'font-size:0.8em; opacity:0.75';
+            meta.textContent = `${site.title || ''} · автор: ${site.owner || ''}`;
+            sum.appendChild(domainLabel);
+            sum.appendChild(meta);
 
             const wrap = document.createElement('div');
             wrap.style = 'margin-top:8px';
@@ -1215,25 +1193,12 @@ socket.on('update_dms', dms => {
 
             const line = document.createElement('div');
             line.style = 'margin-top:6px; display:flex; gap:8px; align-items:center;';
-            if(site.local) {
-                const openBtn = document.createElement('button');
-                openBtn.className = 'btn-small';
-                openBtn.textContent = 'Open full page';
-                openBtn.onclick = (e) => {
-                    e.preventDefault();
-                    const html = normalizeRenderedHtml(site.renderedHtml || '');
-                    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-                    window.open(url, '_blank');
-                };
-                const delBtn = document.createElement('button');
-                delBtn.className = 'btn-small btn-danger';
-                delBtn.textContent = 'Delete';
-                delBtn.onclick = (e) => deleteLocalPage(site.id, e);
-                line.appendChild(openBtn);
-                line.appendChild(delBtn);
-            } else {
-                line.innerHTML = `<a href="/${site.path}" target="_blank" rel="noopener">Open full page</a>`;
-            }
+            const openLink = document.createElement('a');
+            openLink.href = '/' + site.path;
+            openLink.target = '_blank';
+            openLink.rel = 'noopener';
+            openLink.textContent = 'Открыть страницу';
+            line.appendChild(openLink);
 
             wrap.appendChild(frame);
             wrap.appendChild(line);
@@ -1264,11 +1229,11 @@ socket.on('update_dms', dms => {
         }
 
         if(raw.toLowerCase() === '!profile') {
-            const name = me?.username || 'unknown';
-            const pass = localStorage.getItem('voy_p') || '(hidden)';
+            const name = me?.username || 'неизвестно';
+            const pass = localStorage.getItem('voy_p') || '(скрыт)';
             const money = document.getElementById('my-balance')?.innerText || '0';
-            const clan = myClan?.name || 'none';
-            consoleLog(`Profile: name=${name}, password=${pass}, money=${money}, clan=${clan}`);
+            const clan = myClan?.name || 'нет';
+            consoleLog(`Профиль: имя=${name}, пароль=${pass}, баланс=${money}, клан=${clan}`);
             return;
         }
 
@@ -1276,7 +1241,7 @@ socket.on('update_dms', dms => {
         if(curfewMatch) {
             const mode = curfewMatch[1].toLowerCase();
             socket.emit('set_curfew', { enabled: mode === 'on' });
-            consoleLog(`Curfew ${mode === 'on' ? 'ON' : 'OFF'} requested.`);
+            consoleLog(`Запрошено изменение комендантского часа: ${mode === 'on' ? 'ВКЛЮЧИТЬ' : 'ВЫКЛЮЧИТЬ'}.`);
             return;
         }
 
@@ -1284,7 +1249,7 @@ socket.on('update_dms', dms => {
         if(calcMatch) {
             const expr = calcMatch[1].trim();
             const m = expr.match(/^(-?\d+(?:\.\d+)?)\s*(\+|-|\*|x|\/|\^|plus|minus|mul|div)\s*(-?\d+(?:\.\d+)?)$/i);
-            if(!m) return consoleLog('Format: !calculate(number action number)');
+            if(!m) return consoleLog('Формат: !calculate(число действие число)');
             const a = Number(m[1]);
             const op = m[2].toLowerCase();
             const b = Number(m[3]);
@@ -1293,11 +1258,11 @@ socket.on('update_dms', dms => {
             else if(op === '-' || op === 'minus') result = a - b;
             else if(op === '*' || op === 'x' || op === 'mul') result = a * b;
             else if(op === '/' || op === 'div') {
-                if(b === 0) return consoleLog('Error: division by zero');
+                if(b === 0) return consoleLog('Ошибка: деление на ноль');
                 result = a / b;
             } else if(op === '^') result = Math.pow(a, b);
-            else return consoleLog('Unknown action');
-            consoleLog(`Result: ${result}`);
+            else return consoleLog('Неизвестное действие');
+            consoleLog(`Результат: ${result}`);
             return;
         }
 
@@ -1305,17 +1270,17 @@ socket.on('update_dms', dms => {
         if(postSiteMatch) {
             const domain = (postSiteMatch[1] || '').trim().toLowerCase();
             const teaCode = (document.getElementById('console-tea')?.value || '').trim();
-            if(!domain) return consoleLog('Domain is empty.');
-            if(!teaCode) return consoleLog('TEA code is empty.');
+            if(!domain) return consoleLog('Домен не указан.');
+            if(!teaCode) return consoleLog('Код TEA не указан.');
             socket.emit('post_site', { domain, teaCode });
-            consoleLog(`Posting site: ${domain}`);
+            consoleLog(`Публикация страницы: ${domain}`);
             return;
         }
 
         const delSiteMatch = raw.match(/^!delsite\((.+)\)$/i);
         if(delSiteMatch) {
             const key = (delSiteMatch[1] || '').trim();
-            if(!key) return consoleLog('Delete key is empty.');
+            if(!key) return consoleLog('Не указан домен или токен для удаления.');
             socket.emit('delete_site', key);
             return;
         }
@@ -1331,7 +1296,7 @@ socket.on('update_dms', dms => {
         if(createMatch) {
             const body = createMatch[1].trim();
             const m = body.match(/^([^\s]+)\s+"([^"]+)"$/) || body.match(/^([^\s]+)\s+(.+)$/);
-            if(!m) return consoleLog('Format: !create(type "title")');
+            if(!m) return consoleLog('Формат: !create(тип "название")');
             const typeRaw = (m[1] || '').toLowerCase();
             const title = (m[2] || '').trim();
             const typeMap = {
@@ -1340,14 +1305,15 @@ socket.on('update_dms', dms => {
                 'closed': 'closed', 'закрытая': 'closed', 'зк': 'closed'
             };
             const mode = typeMap[typeRaw];
-            if(!mode) return consoleLog('Unknown type. Use chat/channel/closed.');
-            if(!title) return consoleLog('Empty title.');
+            if(!mode) return consoleLog('Неизвестный тип комнаты. Используйте: чат, канал, закрытая.');
+            if(!title) return consoleLog('Укажите название комнаты.');
             socket.emit('create_room', { title, mode, password: '' });
-            consoleLog(`Created room: [${mode}] ${title}`);
+            const modeLabel = { chat: 'чат', channel: 'канал', closed: 'закрытая' }[mode] || mode;
+            consoleLog(`Комната создана: [${modeLabel}] ${title}`);
             return;
         }
 
-        consoleLog('Unknown command.');
+        consoleLog('Неизвестная команда.');
     }
     function searchUsers() { const q = document.getElementById('search-in').value; if(q) socket.emit('search_users', q); }
     function searchChannels() {
@@ -1399,7 +1365,7 @@ socket.on('update_dms', dms => {
         const adm = document.getElementById('admin-controls');
         if (me.isAdmin && p.username !== 'Омикрун') {
             adm.style.display = 'block';
-            adm.innerHTML = p.isBanned ? '<b style="color:red">ПОЛЬЗОВАТЕЛЬ ЗАБАНЕН</b>' : '<h3 style="color:var(--danger)">Admin Zone</h3><button onclick="banCurrentViewedUser()" class="btn-danger">ЗАБАНИТЬ ПОЛЬЗОВАТЕЛЯ</button>';
+            adm.innerHTML = p.isBanned ? '<b style="color:red">ПОЛЬЗОВАТЕЛЬ ЗАБАНЕН</b>' : '<h3 style="color:var(--danger)">Зона администратора</h3><button onclick="banCurrentViewedUser()" class="btn-danger">ЗАБАНИТЬ ПОЛЬЗОВАТЕЛЯ</button>';
         } else { adm.style.display = 'none'; }
         show('scr-other');
     });
@@ -1470,19 +1436,40 @@ socket.on('update_dms', dms => {
         }
     }
 
-    socket.on('error', m => { alert(m); consoleLog('[error] ' + m); });
-    socket.on('alert', m => { alert(m); consoleLog('[alert] ' + m); });
+    socket.on('error', m => {
+        if(pagePublishPending) {
+            setPagePublishBusy(false);
+            setPagesStatus(typeof m === 'string' && m ? m : 'Не удалось опубликовать страницу.', 'error');
+        }
+        alert(m);
+        consoleLog('[ошибка] ' + m);
+    });
+    socket.on('alert', m => { alert(m); consoleLog('[уведомление] ' + m); });
     socket.on('site_posted', (d) => {
         if(!d) return;
-        consoleLog(`Site token: v${d.token}s`);
-        consoleLog(`Site posted: ${d.domain} -> /${d.path}`);
-        addConsoleLink(`Open site: ${d.domain}`, '/' + d.path);
+        if(pagePublishPending) {
+            setPagePublishBusy(false);
+            ['pages-domain', 'pages-title', 'pages-tea'].forEach(id => {
+                const input = document.getElementById(id);
+                if(input) input.value = '';
+            });
+            setPagesStatus(`Опубликовано: ${d.domain} (/${d.path})`, 'success');
+        }
+        consoleLog(`Токен страницы: v${d.token}s`);
+        consoleLog(`Страница опубликована: ${d.domain} -> /${d.path}`);
+        addConsoleLink(`Открыть страницу: ${d.domain}`, '/' + d.path);
         loadPages();
     });
     socket.on('site_deleted', (d) => {
         if(!d) return;
-        consoleLog(`Site deleted: ${d.domain} (v${d.token}s)`);
+        consoleLog(`Страница удалена: ${d.domain} (v${d.token}s)`);
         loadPages();
+    });
+    socket.on('disconnect', () => {
+        if(pagePublishPending) {
+            setPagePublishBusy(false);
+            setPagesStatus('Соединение потеряно. Страница могла не опубликоваться.', 'error');
+        }
     });
 
     // Глобальное обновление шрифтов пользователей
@@ -1603,4 +1590,3 @@ socket.on('update_dms', dms => {
 </script>
 </body>
 </html>
-
