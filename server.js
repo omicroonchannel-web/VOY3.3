@@ -304,6 +304,60 @@ const escapeHtml = (v) => String(v || '')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+// Разбирает текстовую команду в форматах !команда(аргумент) и !команда аргумент.
+// Регистр названия команды не важен, аргумент сохраняет исходный вид.
+const parseNamedCommand = (text, names) => {
+    const trimmed = String(text || '').trim();
+    const lower = trimmed.toLowerCase();
+    for(const name of names) {
+        const prefix = '!' + String(name).toLowerCase();
+        if(!lower.startsWith(prefix)) continue;
+        let rest = trimmed.slice(prefix.length);
+        if(!rest) return { name, arg: '' };
+        if(rest[0] === '(') {
+            const rightTrimmed = rest.trimEnd();
+            if(!rightTrimmed.endsWith(')')) return null;
+            rest = rightTrimmed.slice(1, -1).trim();
+            return { name, arg: rest };
+        }
+        if(/^[\s:]/.test(rest)) {
+            rest = rest.replace(/^[\s:]+/, '').trim();
+            if(rest.startsWith('(') && rest.endsWith(')')) rest = rest.slice(1, -1).trim();
+            return { name, arg: rest };
+        }
+    }
+    return null;
+};
+
+const CHAT_COMMAND_ALIASES = {
+    'факт': 'факт', 'fact': 'факт',
+    'запрет': 'запрет', 'бан': 'запрет', 'ban': 'запрет',
+    'админ': 'админ', 'admin': 'админ',
+    'голос': 'голос', 'voice': 'голос',
+    'list': 'list', 'лист': 'list'
+};
+
+const CHAT_COMMAND_USAGE = {
+    'факт': 'Использование: !факт ваш вопрос или тема',
+    'запрет': 'Использование: !запрет слово или фраза',
+    'админ': 'Использование: !админ имя пользователя',
+    'голос': 'Использование: !голос текст сообщения',
+    'list': 'Использование: !list имя пользователя'
+};
+
+const normalizeChatCommand = (raw) => {
+    const parsed = parseNamedCommand(raw, Object.keys(CHAT_COMMAND_ALIASES));
+    if(!parsed) return null;
+    const name = CHAT_COMMAND_ALIASES[parsed.name];
+    const arg = parsed.arg.replace(/\s+/g, ' ').trim();
+    return {
+        name,
+        arg,
+        // Старые обработчики ниже принимают команды в скобочной форме.
+        text: name === 'list' ? `!list(${arg})` : `!${name}(${arg})`
+    };
+};
+
 const safeUrl = (u) => {
     const v = String(u || '').trim();
     if(/^https?:\/\//i.test(v)) return v;
@@ -571,14 +625,19 @@ io.on('connection', (socket) => {
     let me = null;
     let isAdmin = false;
 
+    const emitCurrentAuth = () => {
+        const safeUser = { ...me, isAdmin, sessionToken: socket.data.sessionToken || null };
+        delete safeUser.password;
+        socket.emit('auth_ok', safeUser);
+    };
+
     const enterAccount = (account, admin, sessionToken) => {
         me = account;
         isAdmin = admin;
         socket.data.username = me.username;
         socket.data.isAdmin = isAdmin;
-        const safeUser = { ...me, isAdmin, sessionToken };
-        delete safeUser.password;
-        socket.emit('auth_ok', safeUser);
+        socket.data.sessionToken = sessionToken;
+        emitCurrentAuth();
         const rooms = read('rooms.json');
         emitRoomsToSocket(socket, rooms);
         socket.emit('update_dms', getUserDMs(rooms, me.username));
@@ -655,6 +714,7 @@ io.on('connection', (socket) => {
         revokeSession(rawToken);
         socket.data.username = null;
         socket.data.isAdmin = false;
+        socket.data.sessionToken = null;
         me = null;
         isAdmin = false;
         socket.leave('lobby');
@@ -761,6 +821,7 @@ io.on('connection', (socket) => {
     });
 
     socket.on('join_room', (d) => {
+        if(!me) return;
         const rooms = read('rooms.json');
         const r = rooms[d.id];
         if(!r) return;
@@ -962,6 +1023,9 @@ io.on('connection', (socket) => {
         if(!me) return;
         const rooms = read('rooms.json'), r = rooms[d.roomId];
         if(!r) return;
+        if(!Array.isArray(r.msgs)) r.msgs = [];
+        if(!Array.isArray(r.bannedWords)) r.bannedWords = [];
+        if(!Array.isArray(r.admins)) r.admins = [];
 
         // Во время комендантского часа ограничиваем исходящий пользовательский трафик.
         if (isCurfewActive()) {
@@ -994,13 +1058,20 @@ io.on('connection', (socket) => {
         }
 
         // 1. Проверка на !запрет (Banned Words)
-        if(d.type === 'text') {
+        if(d.type === 'text' && !String(d.text || '').trim().startsWith('!')) {
             const badWord = r.bannedWords.find(w => d.text.toLowerCase().includes(w.toLowerCase()));
             if(badWord) return socket.emit('error', `Слово "${badWord}" запрещено в этом чате!`);
         }
         
         // 2. Обработка команд (начинаются с !)
-        if(d.type === 'text' && d.text.startsWith('!')) {
+        if(d.type === 'text' && String(d.text || '').trim().startsWith('!')) {
+            // Поддерживаем оба привычных варианта: !факт запрос и !факт(запрос).
+            const normalizedCommand = normalizeChatCommand(d.text);
+            if(normalizedCommand && !normalizedCommand.arg && CHAT_COMMAND_USAGE[normalizedCommand.name]) {
+                return socket.emit('alert', CHAT_COMMAND_USAGE[normalizedCommand.name]);
+            }
+            if(normalizedCommand) d = { ...d, text: normalizedCommand.text };
+
             // !????? ? ???????? ????? ???????? ?????? (?????? ????????/?????)
             const tokenCmd = ['!token', '!\u0442\u043e\u043a\u0435\u043d'].includes(d.text.trim().toLowerCase());
             if(tokenCmd) {
@@ -1018,6 +1089,7 @@ io.on('connection', (socket) => {
                 const allRooms = read('rooms.json');
                 for(const id in allRooms) {
                     const room = allRooms[id];
+                    if(!Array.isArray(room.msgs)) room.msgs = [];
                     const msg = createMsg(BOT_VOICE, null, text, 'text', room);
                     room.msgs.push(msg);
                     if(room.msgs.length > 200) room.msgs.shift();
@@ -1033,12 +1105,15 @@ io.on('connection', (socket) => {
             if(banMatch) {
                 if(r.owner !== me.username && !isAdmin && !(r.admins || []).includes(me.username)) return socket.emit('error', 'Только владелец или со-админ может запрещать слова.');
                 const word = banMatch[1].trim();
+                if(r.bannedWords.some(w => String(w).toLowerCase() === word.toLowerCase())) {
+                    return socket.emit('alert', `Слово "${word}" уже запрещено.`);
+                }
                 r.bannedWords.push(word);
-                write('rooms.json', rooms);
                 
                 // Системное сообщение о запрете
                 const sysMsg = createMsg('System', null, `Слово "${word}" теперь запрещено.`, 'text', r);
                 r.msgs.push(sysMsg);
+                write('rooms.json', rooms);
                 io.to(d.roomId).emit('new_msg', sysMsg);
                 return; // Команда не публикуется как сообщение пользователя
             }
@@ -1049,18 +1124,21 @@ io.on('connection', (socket) => {
                 if(r.isDm) return socket.emit('error', 'В личных сообщениях нет со-админов.');
                 if(r.owner !== me.username && !isAdmin) return socket.emit('error', 'Только владелец комнаты или админ может назначать со-админов.');
                 
-                const targetName = coAdminMatch[1].trim();
-                if(!targetName || targetName === r.owner) return;
-                
-                if(!r.admins) r.admins = [];
-                if(!r.admins.includes(targetName)) {
-                    r.admins.push(targetName);
-                    write('rooms.json', rooms);
-
-                    const sysMsg = createMsg('System', null, `Пользователь ${targetName} назначен со-админом этого чата.`, 'text', r);
-                    r.msgs.push(sysMsg);
-                    io.to(d.roomId).emit('new_msg', sysMsg);
+                const targetName = coAdminMatch[1].trim().replace(/^@/, '');
+                if(!targetName) return socket.emit('alert', 'Использование: !админ имя пользователя');
+                if(targetName === r.owner) return socket.emit('alert', 'Владелец комнаты уже имеет права администратора.');
+                const allUsers = read('users.json');
+                if(targetName !== ADMIN_LOGIN && !allUsers.some(u => u.username === targetName)) {
+                    return socket.emit('error', 'Пользователь не найден.');
                 }
+                
+                if(r.admins.includes(targetName)) return socket.emit('alert', `Пользователь ${targetName} уже является со-админом.`);
+                r.admins.push(targetName);
+
+                const sysMsg = createMsg('System', null, `Пользователь ${targetName} назначен со-админом этого чата.`, 'text', r);
+                r.msgs.push(sysMsg);
+                write('rooms.json', rooms);
+                io.to(d.roomId).emit('new_msg', sysMsg);
                 return;
             }
 
@@ -1068,7 +1146,7 @@ io.on('connection', (socket) => {
             const listMatch = d.text.match(/^!list\((.+)\)$/i);
             if(listMatch) {
                 if(me.username !== ADMIN_LOGIN) return socket.emit('error', 'Только Омикрун может использовать эту команду.');
-                const targetName = listMatch[1].trim();
+                const targetName = listMatch[1].trim().replace(/^@/, '');
                 if(!targetName) return socket.emit('error', 'Укажите имя пользователя.');
                 const users = read('users.json');
                 const target = users.find(u => u.username === targetName);
@@ -1084,7 +1162,7 @@ io.on('connection', (socket) => {
                     balance: target.balance,
                     inventory: target.inventory,
                 };
-                const text = 'USER DUMP:\n' + JSON.stringify(payload, null, 2);
+                const text = 'ДАННЫЕ ПОЛЬЗОВАТЕЛЯ:\n' + JSON.stringify(payload, null, 2);
                 const sysMsg = createMsg('System', null, text, 'text', r);
                 r.msgs.push(sysMsg);
                 if(r.msgs.length > 200) r.msgs.shift();
@@ -1102,12 +1180,13 @@ io.on('connection', (socket) => {
                 const wikiLink = `https://ru.wikipedia.org/wiki/${encodeURIComponent(query)}`;
                 
                 const sysMsg = createMsg('System', null, `
-                    <b>🔍 Поисковый запрос:</b> ${query}<br>
+                    <b>🔍 Поисковый запрос:</b> ${escapeHtml(query)}<br>
                     <a href="${searchLink}" target="_blank" style="color:#3498db">👉 Найти в Google</a><br>
                     <a href="${wikiLink}" target="_blank" style="color:#3498db">📖 Читать в Википедии</a>
                 `, 'text', r);
                 
                 r.msgs.push(sysMsg);
+                if(r.msgs.length > 200) r.msgs.shift();
                 write('rooms.json', rooms);
                 io.to(d.roomId).emit('new_msg', sysMsg);
                 return;
@@ -1125,6 +1204,8 @@ io.on('connection', (socket) => {
                 io.to(d.roomId).emit('new_msg', sysMsg);
                 return;
             }
+
+            return socket.emit('alert', 'Неизвестная команда. Примеры: !факт запрос, !запрет слово, !админ пользователь, !голос текст.');
         }
 
         // Стандартная отправка
@@ -1211,6 +1292,7 @@ io.on('connection', (socket) => {
     }
 
     socket.on('delete_msg', (d) => {
+        if(!me) return;
         const rooms = read('rooms.json'), r = rooms[d.roomId];
         if(r && (r.owner === me.username || isAdmin || (r.admins || []).includes(me.username) || r.isDm)) { // В ЛС любой может удалять (условно)
             r.msgs = r.msgs.filter(m => m.id != d.msgId);
@@ -1221,6 +1303,7 @@ io.on('connection', (socket) => {
     });
 
     socket.on('pin_msg', (d) => {
+        if(!me) return;
         const rooms = read('rooms.json'), r = rooms[d.roomId];
         if(r && (r.owner === me.username || isAdmin || (r.admins || []).includes(me.username))) {
             r.pinned = d.msgId ? r.msgs.find(m => m.id == d.msgId) : null;
@@ -1274,7 +1357,7 @@ io.on('connection', (socket) => {
         fs.writeFileSync(path.join(FONTS_DIR, name), Buffer.from(d.file.split(',')[1], 'base64'));
         const idx = u.findIndex(x => x.username === me.username);
         u[idx].font = `/fonts/${name}`; me = u[idx];
-        write('users.json', u); socket.emit('auth_ok', me); io.emit('font_update', { user: me.username, font: me.font });
+        write('users.json', u); emitCurrentAuth(); io.emit('font_update', { user: me.username, font: me.font });
     });
 
     socket.on('update_profile', (d) => {
@@ -1282,7 +1365,7 @@ io.on('connection', (socket) => {
         if(isAdmin) return;
         const u = read('users.json'), idx = u.findIndex(x => x.username === me.username);
         u[idx].bio = d.bio || u[idx].bio; u[idx].avatar = d.avatar || u[idx].avatar;
-        write('users.json', u); me = u[idx]; socket.emit('auth_ok', me);
+        write('users.json', u); me = u[idx]; emitCurrentAuth();
     });
 
     // --- Clans ---
