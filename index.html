@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VOY v5.0 | Мессенджер</title>
+    <title>VOY v5.5 | Мессенджер</title>
     <link rel="icon" type="image/png" href="/VOY.png">
     <script src="/socket.io/socket.io.js"></script>
     <style>
@@ -83,6 +83,17 @@
         .translation-row { margin-bottom: 10px; padding: 10px; background: var(--panel-3); border-radius: 8px; }
         .translation-source { font-size: 0.86em; color: var(--muted); margin-bottom: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
         .translation-row textarea { margin: 0; min-height: 44px; resize: vertical; }
+        .channel-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-shrink: 0; padding: 8px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border); }
+        .channel-info { flex: 1 1 110px; min-width: 0; }
+        .channel-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+        .channel-actions .btn-small { margin: 0; white-space: nowrap; }
+        .channel-members-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 10px; }
+        .channel-member-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; margin-bottom: 6px; background: var(--panel-3); border-radius: 8px; }
+        .channel-member-name { flex: 1 1 120px; min-width: 0; font-weight: bold; overflow-wrap: anywhere; }
+        .channel-member-role { margin-left: 6px; font-size: 0.8em; color: var(--muted); font-weight: normal; }
+        .joint-author-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--panel-3); border-radius: 8px; overflow-wrap: anywhere; }
+        .joint-author-row input { width: auto; margin: 0; flex: 0 0 auto; }
+        .msg-coauthors { margin-top: 4px; font-size: 0.78em; opacity: 0.78; overflow-wrap: anywhere; }
 
         @media (max-width: 520px) {
             #app { max-width: none; border-left: 0; border-right: 0; }
@@ -111,6 +122,9 @@
             .msg { max-width: 92%; }
             .msg-tools { opacity: 0.85; }
             .btn-small { min-height: 34px; }
+            .channel-actions { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+            .channel-actions .btn-small { white-space: normal; padding: 7px 5px; font-size: 12px; line-height: 1.15; }
+            .channel-members-list { padding: 8px 10px; }
             #scr-profile > div, #scr-neo > div, #scr-clans > div { padding-left: 12px !important; padding-right: 12px !important; }
             #scr-auth { padding: 22px !important; }
             #scr-auth h1 { font-size: 1.55em; }
@@ -127,9 +141,10 @@
 
 <div id="app">
     <div id="scr-auth" class="screen active" style="padding:30px; justify-content: center;">
-        <h1 style="text-align:center; color: var(--primary)"><img src="/VOY.png" alt="VOY" class="voy-logo" style="vertical-align:middle; margin-right:8px">VOY v5.0</h1>
+        <h1 style="text-align:center; color: var(--primary)"><img src="/VOY.png" alt="VOY" class="voy-logo" style="vertical-align:middle; margin-right:8px">VOY v5.5</h1>
         <input id="au-u" placeholder="Логин">
         <input id="au-p" type="password" placeholder="Пароль">
+        <div id="auth-status" role="status" aria-live="polite" style="min-height:20px; margin-bottom:8px; font-size:0.86em; text-align:center; color:var(--muted);"></div>
         <div class="row"><button style="flex:1" onclick="auth('login')">ВОЙТИ</button><button style="flex:1; background:var(--button-secondary); color: var(--text)" onclick="auth('register')">РЕГИСТРАЦИЯ</button></div>
     </div>
 
@@ -262,6 +277,18 @@ img: https://example.com/pic.jpg
             <b id="chat-title" data-no-i18n>...</b>
         </div>
         <div id="pinned-msg" class="pinned-bar"><span id="pin-text" data-no-i18n>📌 Закреп</span><button onclick="unpin()" id="unpin-ui" class="btn-small">✕</button></div>
+
+        <div id="channel-bar" class="channel-bar" style="display:none">
+            <div class="channel-info">
+                <div id="channel-sub-count" data-no-i18n style="font-weight:600"></div>
+                <div id="channel-role" data-no-i18n style="font-size:0.8em; color:var(--muted)"></div>
+            </div>
+            <div class="channel-actions">
+                <button id="channel-sub-btn" class="btn-small" onclick="toggleChannelSubscription()"></button>
+                <button id="channel-manage-btn" class="btn-small" onclick="openChannelSubscribers()"></button>
+                <button id="channel-joint-btn" class="btn-small" onclick="openJointPostEditor()" style="display:none"></button>
+            </div>
+        </div>
         
         <div id="msgs-cont" class="msgs-area" data-no-i18n></div>
         
@@ -271,13 +298,31 @@ img: https://example.com/pic.jpg
         </div>
 
         <div id="pua-grid" data-no-i18n></div>
+        <div id="channel-readonly-note" style="display:none; padding:10px; text-align:center; font-size:0.85em; color:var(--muted); background:var(--panel-2);"></div>
         <div id="chat-input-bar" style="padding:10px; background:var(--panel-2); display:flex; align-items:center; gap:8px">
             <label style="font-size:1.5em; cursor:pointer">📎<input type="file" id="f-upl" accept="image/*,video/*" hidden onchange="sendFile()"></label>
             <button onclick="togglePUA()" style="width:auto">⌨</button>
-            <textarea id="m-in" placeholder="Сообщение... Команды: !факт запрос, !запрет слово, !админ пользователь. Или упомяни Нек для помощи." style="margin:0; height:70px; resize:vertical"></textarea>
+            <textarea id="m-in" placeholder="Сообщение... Команды: !факт запрос, !запрет слово, !админ пользователь." style="margin:0; height:70px; resize:vertical"></textarea>
             <button onclick="sendMsg()" style="width:auto">➤</button>
         </div>
         <input type="file" id="room-ava-file" accept="image/*" hidden onchange="uploadRoomAvatar()">
+    </div>
+
+    <div id="scr-channel-members" class="screen">
+        <div class="header"><button onclick="show('scr-chat')">←</button><b>Подписчики канала</b></div>
+        <div id="channel-members-info" style="padding:10px 12px 0; font-size:0.9em; color:var(--muted); flex-shrink:0;"></div>
+        <div id="channel-members-list" class="channel-members-list" data-no-i18n></div>
+    </div>
+
+    <div id="scr-channel-post" class="screen">
+        <div class="header"><button onclick="show('scr-chat')">←</button><b>Совместный пост</b></div>
+        <div style="padding:12px; overflow-y:auto; flex:1; min-height:0; display:flex; flex-direction:column; gap:10px;">
+            <div style="font-size:0.9em; color:var(--muted);">Выберите соавторов из владельца и со-админов канала. Пост будет опубликован от вашего имени вместе с ними.</div>
+            <div id="joint-authors" data-no-i18n style="display:flex; flex-direction:column; gap:6px;"></div>
+            <textarea id="joint-post-text" placeholder="Текст совместного поста..." style="min-height:180px; margin:0;"></textarea>
+            <button id="joint-post-publish" onclick="sendJointChannelPost()">Опубликовать совместный пост</button>
+            <div id="joint-post-status" role="status" aria-live="polite" style="font-size:0.88em; min-height:20px; color:var(--muted);"></div>
+        </div>
     </div>
 
     <div id="scr-profile" class="screen">
@@ -413,9 +458,24 @@ img: https://example.com/pic.jpg
 </div>
 
 <script>
-    const socket = io();
+    const socket = io({
+        transports: ['polling', 'websocket'],
+        tryAllTransports: true,
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        timeout: 20000
+    });
     let me = null, curRoom = null, curRoomMeta = null, replyTo = null, viewingUser = null;
     let lastResumeSocketId = null;
+    let authPending = null;
+    let authAttemptSeq = 0;
+    let activeAuthAttempt = 0;
+    let authRetryTimer = null;
+    let resumeAttemptSeq = 0;
+    let activeResumeAttempt = 0;
+    let resumeRetryTimer = null;
+    let channelMembersRoom = '';
+    let channelMembersData = null;
     let neoLetters = [];
     let favoriteRooms = {};
     let latestRooms = {};
@@ -449,203 +509,7 @@ img: https://example.com/pic.jpg
     let translationEditorBusy = false;
 
     // Резервный список строк интерфейса для редактора перевода.
-    let I18N_EXTRA = [
-        ".teapg-файл отправлен обработчикам.",
-        "(скрыт)",
-        "[ошибка]",
-        "[уведомление]",
-        "[Файл]",
-        "📚 Документация пока пуста. Используйте команду \"добавить [название]: [содержание]\" для добавления записей.",
-        "Аватар слишком большой (максимум 2 МБ).",
-        "автор:",
-        "админ",
-        "Админ не может вступать в кланы.",
-        "Админ не может создавать кланы.",
-        "английский",
-        "бан",
-        "Без названия",
-        "бот",
-        "В канале писать может только автор канала.",
-        "В личных сообщениях нет со-админов.",
-        "В чате нет сообщений",
-        "Введите название и корректную цену",
-        "Введите название клана.",
-        "Введите пароль от комнаты:",
-        "Введите токен группы:",
-        "ВКЛЮЧЕН",
-        "ВКЛЮЧИТЬ",
-        "Владелец комнаты уже имеет права администратора.",
-        "Владелец:",
-        "Войдите, чтобы публиковать страницы.",
-        "Всего ъмънов:",
-        "Вступление в клан только по заявке и доверенности.",
-        "ВЫ ЗАБАНЕНЫ НАВСЕГДА.",
-        "Вы не в клане",
-        "Вы уже в клане.",
-        "Вы уже состоите в клане.",
-        "ВЫКЛЮЧЕН",
-        "ВЫКЛЮЧИТЬ",
-        "голос",
-        "ГОЛОС",
-        "Готово! Войдите.",
-        "ДАННЫЕ ПОЛЬЗОВАТЕЛЯ:",
-        "Добавить в избранное",
-        "доки",
-        "документация",
-        "Документация пока пуста.",
-        "Домен не указан.",
-        "Доступ к чату клана доступен только участникам.",
-        "Загрузите картинку буквы.",
-        "Закрепить",
-        "закрытая",
-        "Закрытая комната по токену не найдена.",
-        "Заплатить 780 Ъмън и увидеть одно сообщение из указанного клана?",
-        "запрет",
-        "Заявка не найдена.",
-        "Заявка отправлена. Дождитесь доверенности от участника клана.",
-        "Заявка уже отправлена.",
-        "зк",
-        "Извините, сейчас не могу ответить. Попробуйте позже или используйте команды: \"документация\", \"добавить [название]: [содержание]\".",
-        "Использование: !админ имя пользователя",
-        "Использование: !голос текст сообщения",
-        "Использование: !запрет слово или фраза",
-        "Использование: !факт ваш вопрос или тема",
-        "Использование: !list имя пользователя",
-        "канал",
-        "Каналы",
-        "Картинка слишком большая (максимум 2 МБ).",
-        "Клан не найден",
-        "Клан не найден.",
-        "Клан с таким названием уже есть.",
-        "Клан с таким тегом уже есть.",
-        "Клан:",
-        "Кланов пока нет.",
-        "Код TEA не указан.",
-        "Комендантский час: лимит 4 МБ исходящих данных в минуту исчерпан. Подождите немного.",
-        "Комната",
-        "Комната добавлена в избранное.",
-        "Комната не найдена.",
-        "Комната удалена.",
-        "Копировать",
-        "Купить",
-        "Купить товар?",
-        "лист",
-        "Личные сообщения",
-        "Люди",
-        "Не передан список строк.",
-        "Не удалось загрузить перевод интерфейса",
-        "Не удалось обработать .teapg-файл.",
-        "Не удалось опубликовать страницу.",
-        "Не удалось сохранить аватар комнаты.",
-        "Не удалось сохранить язык.",
-        "Не указан домен или токен для удаления.",
-        "Не указан домен или токен.",
-        "Неверные данные аватарки.",
-        "Неверный домен. Используйте имя.зона или имя (например, mypage.orm).",
-        "Неверный домен. Используйте имя.зона или имя.",
-        "Неверный пароль!",
-        "Неверный токен группы.",
-        "Неверный токен.",
-        "Недостаточно прав.",
-        "Недостаточно ъмънов",
-        "Недоступно",
-        "Неизвестная команда.",
-        "Неизвестная команда. Примеры: !факт запрос, !запрет слово, !админ пользователь, !голос текст.",
-        "неизвестно",
-        "Неизвестное действие",
-        "Неизвестный",
-        "Неизвестный тип комнаты. Используйте: чат, канал, закрытая.",
-        "нек",
-        "Нек",
-        "Некорректные данные .teapg.",
-        "Некорректные данные TEAPG.",
-        "Неподдерживаемый язык.",
-        "нет",
-        "Нет добавленных букв. Загрузите картинку и нажмите «Добавить букву».",
-        "Нет информации.",
-        "Нет личных сообщений",
-        "Нет результатов",
-        "Нет сообщений",
-        "Ник занят!",
-        "Новые сообщения",
-        "Новых сообщений",
-        "Одобрить",
-        "Омикрун",
-        "Опубликовать страницу",
-        "Ответ",
-        "Отклонить",
-        "Открыть страницу",
-        "Ошибка входа",
-        "Ошибка: деление на ноль",
-        "Подать заявку",
-        "Подглядеть (780)",
-        "Пока нет избранных чатов",
-        "Пока нет комнат",
-        "Пока пусто",
-        "Покинуть клан?",
-        "Покупка успешна! Баланс:",
-        "Пользователь не найден",
-        "Пользователь не найден.",
-        "Пользователь уже в другом клане.",
-        "помощь",
-        "Привет! Я Нек, бот-документалист. Сейчас модель загружается. Используйте команды: \"документация\" для просмотра документации или \"добавить [название]: [содержание]\" для добавления записи.",
-        "прокси-слот-",
-        "Публикация занимает слишком много времени. Проверьте соединение и попробуйте ещё раз.",
-        "Публикация...",
-        "Рассылка TEAPG выполнена.",
-        "русский",
-        "Сервер сейчас недоступен, приносим извинения.",
-        "Сервис перевода временно недоступен.",
-        "СИСТЕМА",
-        "Системный администратор",
-        "Скопируйте код вручную:",
-        "Сначала выйдите из текущего клана.",
-        "Соединение потеряно. Страница могла не опубликоваться.",
-        "Создатель:",
-        "Сообщение:",
-        "Страниц не найдено",
-        "Страница не найдена",
-        "Страница не найдена.",
-        "Товар не найден",
-        "Токен группы: v",
-        "Только владелец или со-админ может запрещать слова.",
-        "Только владелец или со-админ может менять аватар комнаты.",
-        "Только владелец комнаты или админ может назначать со-админов.",
-        "Только владелец может узнать токен.",
-        "Только Омикрун может выключать сервер.",
-        "Только Омикрун может делать рассылку.",
-        "Только Омикрун может использовать эту команду.",
-        "Только Омикрун может управлять комендантским часом.",
-        "Требуется вход.",
-        "Убрать из избранного",
-        "Удалить?",
-        "Удалять страницы может только Омикрун.",
-        "Укажите домен.",
-        "Укажите имя пользователя.",
-        "Укажите код TEA.",
-        "Укажите название комнаты.",
-        "Участники",
-        "Участники:",
-        "Участников пока нет.",
-        "Участников:",
-        "Файл/Фото",
-        "факт",
-        "Формат: !calculate(число действие число)",
-        "Формат: !create(тип \"название\")",
-        "чат",
-        "Чат клана не найден",
-        "Шрифт: Пользовательский",
-        "Шрифт: Стандартный",
-        "Это не закрытая группа.",
-        "Это приватный чат.",
-        "Этот домен уже занят другим пользователем.",
-        "Этот ник зарезервирован.",
-        "Этот язык не поддерживается.",
-        "Язык сохранён",
-        "PUA‑код скопирован в буфер обмена.",
-        "translate: неожиданный ответ",
-        "VOY v5.0 | Мессенджер"
-    ];
+    let I18N_EXTRA = [];
 
     function normalizeI18nSource(text) {
         return String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
@@ -749,7 +613,7 @@ img: https://example.com/pic.jpg
                 const collected = collectI18nItems(document.body);
                 if(!collected.items.length) return;
                 applyI18nItems(collected.items);
-                document.title = t('VOY v5.0 | Мессенджер');
+                document.title = t('VOY v5.5 | Мессенджер');
             }, 70);
         });
         i18nObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
@@ -768,7 +632,7 @@ img: https://example.com/pic.jpg
                 await loadSavedTranslations();
                 const collected = collectI18nItems(document.body);
                 applyI18nItems(collected.items);
-                document.title = t('VOY v5.0 | Мессенджер');
+                document.title = t('VOY v5.5 | Мессенджер');
                 startI18nObserver();
             } catch (e) {
                 console.warn('Не удалось загрузить перевод интерфейса', e);
@@ -1197,31 +1061,45 @@ img: https://example.com/pic.jpg
     // --- Auth ---
 
     // --- Auth ---
-    function auth(type) {
-        const u = document.getElementById('au-u').value, p = document.getElementById('au-p').value;
-        if(u && p) socket.emit(type, { username: u, password: p });
+    function setAuthStatus(message, isError) {
+        const el = document.getElementById('auth-status');
+        if(!el) return;
+        el.textContent = message || '';
+        el.style.color = isError ? 'var(--danger)' : 'var(--muted)';
     }
 
-    socket.on('auth_ok', user => {
+    function clearAuthTimers() {
+        clearTimeout(authRetryTimer);
+        clearTimeout(resumeRetryTimer);
+    }
+
+    function applyAuthUser(user) {
+        if(!user) return;
         me = user;
+        authPending = null;
+        activeAuthAttempt = 0;
+        activeResumeAttempt = 0;
+        clearAuthTimers();
+        setAuthStatus('');
         localStorage.setItem('voy_u', user.username);
         if(user.sessionToken) {
             localStorage.setItem('voy_session', user.sessionToken);
             // Пароль больше не храним в браузере: для входа используется сессия.
             localStorage.removeItem('voy_p');
         } else if(!user.isAdmin) {
-            localStorage.setItem('voy_p', document.getElementById('au-p').value);
+            const passwordInput = document.getElementById('au-p');
+            if(passwordInput && passwordInput.value) localStorage.setItem('voy_p', passwordInput.value);
         }
         if(user.language && user.language !== currentLanguage) {
             localStorage.setItem('voy_lang', user.language);
             location.reload();
             return;
         }
-        
+
         document.getElementById('my-nick-disp').innerText = me.username;
         document.getElementById('my-ava-mini').src = me.avatar || '';
         document.getElementById('admin-tag').style.display = me.isAdmin ? 'inline-block' : 'none';
-        
+
         if(me.font) registerUserFont(me.username, me.font);
 
         neoStorageKey = 'voy_neo_' + me.username;
@@ -1233,25 +1111,121 @@ img: https://example.com/pic.jpg
         socket.emit('get_balance');
         loadPages();
         show('scr-lobby');
-    });
+    }
 
+    socket.on('auth_ok', applyAuthUser);
     socket.on('auth_failed', () => {
+        activeResumeAttempt = 0;
+        lastResumeSocketId = null;
+        clearTimeout(resumeRetryTimer);
         localStorage.removeItem('voy_session');
         const username = localStorage.getItem('voy_u');
         const input = document.getElementById('au-u');
         if(username && input && !input.value) input.value = username;
+        setAuthStatus('Сессия истекла. Войдите заново.', true);
     });
+
+    function scheduleAuthRetry(delay = 900) {
+        clearTimeout(authRetryTimer);
+        authRetryTimer = setTimeout(() => { if(authPending) attemptAuth(); }, delay);
+    }
+
+    function attemptAuth() {
+        if(!authPending) return;
+        if(!socket.connected) {
+            setAuthStatus('Подключение к серверу...');
+            return;
+        }
+        const pending = authPending;
+        const seq = ++authAttemptSeq;
+        activeAuthAttempt = seq;
+        setAuthStatus(pending.type === 'login' ? 'Вход...' : 'Регистрация...');
+        socket.timeout(15000).emit(pending.type, pending.payload, (err, result) => {
+            if(seq !== activeAuthAttempt) return;
+            activeAuthAttempt = 0;
+            if(err) {
+                setAuthStatus('Связь прервалась. Повторяем...');
+                scheduleAuthRetry(800);
+                return;
+            }
+            if(!result || !result.ok) {
+                authPending = null;
+                setAuthStatus((result && result.error) || (pending.type === 'login' ? 'Ошибка входа' : 'Ошибка регистрации'), true);
+                return;
+            }
+            if(pending.type === 'register') {
+                authPending = null;
+                setAuthStatus('Готово! Войдите.');
+                return;
+            }
+            if(result.user && !me) applyAuthUser(result.user);
+            else if(authPending) { authPending = null; setAuthStatus(''); }
+        });
+    }
+
+    function auth(type) {
+        const u = document.getElementById('au-u').value, p = document.getElementById('au-p').value;
+        if(!u || !p) {
+            setAuthStatus('Введите логин и пароль.', true);
+            return;
+        }
+        authPending = { type, payload: { username: u, password: p } };
+        activeAuthAttempt = 0;
+        clearAuthTimers();
+        attemptAuth();
+    }
 
     function resumeSessionIfPossible() {
         if(!i18nReady) return;
         const sessionToken = localStorage.getItem('voy_session');
-        if(!sessionToken || !socket.connected || lastResumeSocketId === socket.id) return;
+        if(!sessionToken || !socket.connected) return;
+        if(lastResumeSocketId === socket.id) return;
         lastResumeSocketId = socket.id;
-        socket.emit('resume_session', sessionToken);
+        const seq = ++resumeAttemptSeq;
+        activeResumeAttempt = seq;
+        setAuthStatus('Восстановление входа...');
+        socket.timeout(15000).emit('resume_session', sessionToken, (err, result) => {
+            if(seq !== activeResumeAttempt) return;
+            activeResumeAttempt = 0;
+            if(err) {
+                lastResumeSocketId = null;
+                setAuthStatus('Связь прервалась. Повторяем...');
+                clearTimeout(resumeRetryTimer);
+                resumeRetryTimer = setTimeout(() => {
+                    if(socket.connected && localStorage.getItem('voy_session')) resumeSessionIfPossible();
+                }, 800);
+                return;
+            }
+            if(!result || !result.ok) { lastResumeSocketId = null; return; }
+            setAuthStatus('');
+        });
     }
+
     socket.on('connect', () => {
         lastResumeSocketId = null;
+        activeAuthAttempt = 0;
+        activeResumeAttempt = 0;
+        clearAuthTimers();
+        if(authPending) {
+            setAuthStatus('Связь восстановлена. Входим...');
+            authRetryTimer = setTimeout(attemptAuth, 250);
+            return;
+        }
         resumeSessionIfPossible();
+    });
+    socket.on('connect_error', () => {
+        if(authPending || localStorage.getItem('voy_session')) setAuthStatus('Подключение к серверу...');
+    });
+    socket.on('disconnect', () => {
+        if(authPending) {
+            activeAuthAttempt = 0;
+            setAuthStatus('Связь потеряна. Подключаемся заново...');
+            scheduleAuthRetry(1200);
+        } else if(me || localStorage.getItem('voy_session')) {
+            activeResumeAttempt = 0;
+            lastResumeSocketId = null;
+            if(me) setAuthStatus('Связь потеряна. Восстанавливаем вход...');
+        }
     });
 
     // --- Lobby & Tabs ---
@@ -1305,9 +1279,10 @@ img: https://example.com/pic.jpg
             const lockMark = (r.hasPass || r.isClosed) ? ' &#128274;' : '';
             const unread = Number(unreadCounts[r.id] || 0);
             const badge = unread > 0 ? `<span class="unread-badge" title="${tHtml('Новых сообщений')}">${unread > 99 ? '99+' : unread}</span>` : '';
+            const channelMeta = r.mode === 'channel' ? ` · ${tHtml('Подписчиков:')} ${Array.isArray(r.subscribers) ? r.subscribers.length : 0}` : '';
             d.innerHTML = `${ava}<div class="room-main">
                                <div class="room-title"><b>${icon} ${r.title}</b>${lockMark} ${favBtn} ${delBtn}</div>
-                               <div class="room-meta">${tHtml('Создатель:')} ${r.owner}</div>
+                               <div class="room-meta">${tHtml('Создатель:')} ${r.owner}${channelMeta}</div>
                            </div>${badge}`;
             d.onclick = (e) => {
                 if(e.target.tagName === 'BUTTON') return;
@@ -1353,6 +1328,14 @@ img: https://example.com/pic.jpg
 
     socket.on('update_rooms', rooms => {
         latestRooms = rooms || {};
+        if(curRoomMeta && curRoom && latestRooms[curRoom] && latestRooms[curRoom].mode === 'channel') {
+            curRoomMeta = { ...curRoomMeta, ...latestRooms[curRoom], lastReadId: curRoomMeta.lastReadId };
+            updateChannelUI();
+            if(channelMembersRoom === curRoom && document.getElementById('scr-channel-members')?.classList.contains('active')) {
+                channelMembersData = getChannelStateFromMeta(curRoomMeta);
+                renderChannelSubscribers();
+            }
+        }
         renderRoomsList();
         renderFavorites();
     });
@@ -1599,6 +1582,183 @@ img: https://example.com/pic.jpg
     }
     function deleteRoom(id, e) { e.stopPropagation(); if(confirm('Удалить?')) socket.emit('delete_room', id); }
 
+    // --- Каналы: подписки, со-админы, совместные посты ---
+    function getChannelStateFromMeta(meta) {
+        return {
+            roomId: meta.id || curRoom,
+            owner: meta.owner,
+            subscribers: Array.isArray(meta.subscribers) ? [...meta.subscribers] : [],
+            admins: Array.isArray(meta.admins) ? [...meta.admins] : []
+        };
+    }
+
+    function canPublishInChannel(meta) {
+        return !!(me && meta && meta.mode === 'channel' && !meta.isDm &&
+            (me.isAdmin || me.username === meta.owner || (Array.isArray(meta.admins) && meta.admins.includes(me.username))));
+    }
+
+    function updateChannelUI() {
+        const bar = document.getElementById('channel-bar');
+        if(!bar) return;
+        const inputBar = document.getElementById('chat-input-bar');
+        const readOnly = document.getElementById('channel-readonly-note');
+        const isChannel = !!(curRoomMeta && curRoomMeta.mode === 'channel' && !curRoomMeta.isDm);
+        if(!isChannel) {
+            bar.style.display = 'none';
+            if(inputBar) inputBar.style.display = 'flex';
+            if(readOnly) readOnly.style.display = 'none';
+            return;
+        }
+        const state = getChannelStateFromMeta(curRoomMeta);
+        const isOwner = !!(me && me.username === state.owner);
+        const isCoAdmin = !!(me && state.admins.includes(me.username));
+        const isSubscriber = !!(me && state.subscribers.includes(me.username));
+        const canPublish = canPublishInChannel(curRoomMeta);
+        bar.style.display = 'flex';
+        document.getElementById('channel-sub-count').textContent = `${t('Подписчиков:')} ${state.subscribers.length}`;
+        document.getElementById('channel-role').textContent = isOwner ? t('Вы владелец канала')
+            : (isCoAdmin ? t('Вы со-админ канала') : (isSubscriber ? t('Вы подписаны на канал') : t('Вы не подписаны')));
+        const subBtn = document.getElementById('channel-sub-btn');
+        subBtn.disabled = isOwner;
+        subBtn.textContent = isOwner ? t('Владелец канала') : (isSubscriber ? t('Отписаться') : t('Подписаться'));
+        document.getElementById('channel-manage-btn').textContent = t('Подписчики и со-админы');
+        const jointBtn = document.getElementById('channel-joint-btn');
+        jointBtn.style.display = canPublish ? 'inline-block' : 'none';
+        jointBtn.textContent = t('Совместный пост');
+        if(readOnly) {
+            readOnly.style.display = canPublish ? 'none' : 'block';
+            readOnly.textContent = canPublish ? '' : t('Публиковать посты могут только владелец и со-админы канала.');
+        }
+        if(inputBar) inputBar.style.display = canPublish ? 'flex' : 'none';
+        if(!canPublish) {
+            const pua = document.getElementById('pua-grid');
+            if(pua) pua.style.display = 'none';
+            cancelReply();
+        }
+    }
+
+    function applyChannelState(channel) {
+        if(!channel || channel.roomId !== curRoom) return;
+        curRoomMeta = { ...curRoomMeta, owner: channel.owner, subscribers: channel.subscribers || [], admins: channel.admins || [] };
+        if(latestRooms && latestRooms[curRoom]) {
+            latestRooms[curRoom].subscribers = channel.subscribers || [];
+            latestRooms[curRoom].admins = channel.admins || [];
+        }
+        if(channelMembersRoom === curRoom) channelMembersData = channel;
+        updateChannelUI();
+        renderRoomsList();
+        if(document.getElementById('scr-channel-members')?.classList.contains('active')) renderChannelSubscribers();
+    }
+
+    function toggleChannelSubscription() {
+        if(!curRoomMeta || curRoomMeta.mode !== 'channel' || !me) return;
+        const state = getChannelStateFromMeta(curRoomMeta);
+        const subscribe = !state.subscribers.includes(me.username);
+        socket.emit('channel_subscribe', { roomId: curRoom, subscribe }, (result) => {
+            if(!result || !result.ok) return alert((result && result.error) || 'Не удалось изменить подписку.');
+            applyChannelState(result.channel);
+        });
+    }
+
+    function openChannelSubscribers() {
+        if(!curRoomMeta || curRoomMeta.mode !== 'channel') return;
+        socket.emit('get_channel_subscribers', { roomId: curRoom }, (result) => {
+            if(!result || !result.ok) return alert((result && result.error) || 'Не удалось загрузить подписчиков.');
+            channelMembersRoom = curRoom;
+            channelMembersData = result.channel;
+            show('scr-channel-members');
+            renderChannelSubscribers();
+        });
+    }
+
+    function setChannelAdmin(username, makeAdmin) {
+        socket.emit('set_channel_admin', { roomId: channelMembersRoom || curRoom, username, makeAdmin }, (result) => {
+            if(!result || !result.ok) return alert((result && result.error) || 'Не удалось изменить права.');
+            applyChannelState(result.channel);
+        });
+    }
+
+    function renderChannelSubscribers() {
+        const list = document.getElementById('channel-members-list');
+        const info = document.getElementById('channel-members-info');
+        if(!list || !info || !channelMembersData) return;
+        const { owner, subscribers, admins } = channelMembersData;
+        const canManage = !!(me && (me.username === owner || me.isAdmin));
+        list.innerHTML = '';
+        info.textContent = `${t('Подписчиков:')} ${subscribers.length} · ${t('Со-админов:')} ${admins.length}`;
+        if(!subscribers.length) {
+            list.innerHTML = `<div style="color:var(--muted); text-align:center; padding:20px">${tHtml('Подписчиков пока нет')}</div>`;
+            return;
+        }
+        const rank = name => name === owner ? 0 : (admins.includes(name) ? 1 : 2);
+        const sorted = [...subscribers].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'ru'));
+        for(const name of sorted) {
+            const row = document.createElement('div');
+            row.className = 'channel-member-row';
+            const nameEl = document.createElement('div');
+            nameEl.className = 'channel-member-name';
+            nameEl.textContent = name;
+            const role = document.createElement('span');
+            role.className = 'channel-member-role';
+            role.textContent = name === owner ? t('Владелец') : (admins.includes(name) ? t('Со-админ') : '');
+            nameEl.appendChild(role);
+            row.appendChild(nameEl);
+            if(canManage && name !== owner) {
+                const btn = document.createElement('button');
+                const isAdmin = admins.includes(name);
+                btn.className = 'btn-small' + (isAdmin ? ' btn-danger' : '');
+                btn.textContent = isAdmin ? t('Снять со-админа') : t('Сделать со-админом');
+                btn.addEventListener('click', () => setChannelAdmin(name, !isAdmin));
+                row.appendChild(btn);
+            }
+            list.appendChild(row);
+        }
+    }
+
+    function openJointPostEditor() {
+        if(!curRoomMeta || curRoomMeta.mode !== 'channel' || !me) return;
+        if(!canPublishInChannel(curRoomMeta)) return alert(t('Совместные посты доступны владельцу и со-админам канала.'));
+        const authors = [...new Set([curRoomMeta.owner, ...(Array.isArray(curRoomMeta.admins) ? curRoomMeta.admins : [])]
+            .filter(name => name && name !== 'System' && name !== me.username))];
+        if(!authors.length) return alert(t('Сначала назначьте со-админа из подписчиков.'));
+        const box = document.getElementById('joint-authors');
+        box.innerHTML = '';
+        for(const name of authors) {
+            const label = document.createElement('label');
+            label.className = 'joint-author-row';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = name;
+            const text = document.createElement('span');
+            text.textContent = name;
+            label.appendChild(checkbox);
+            label.appendChild(text);
+            box.appendChild(label);
+        }
+        document.getElementById('joint-post-text').value = '';
+        document.getElementById('joint-post-status').textContent = '';
+        show('scr-channel-post');
+    }
+
+    function sendJointChannelPost() {
+        if(!curRoomMeta || curRoomMeta.mode !== 'channel' || !me) return;
+        const text = document.getElementById('joint-post-text').value.trim();
+        const status = document.getElementById('joint-post-status');
+        const coAuthors = [...document.querySelectorAll('#joint-authors input[type="checkbox"]:checked')].map(input => input.value);
+        if(!text) { status.textContent = t('Введите текст поста.'); return; }
+        if(!coAuthors.length) { status.textContent = t('Выберите хотя бы одного соавтора.'); return; }
+        status.textContent = t('Публикация...');
+        socket.emit('send_channel_post', { roomId: curRoom, text, coAuthors }, (result) => {
+            if(!result || !result.ok) {
+                status.textContent = (result && result.error) || t('Не удалось опубликовать пост.');
+                return;
+            }
+            document.getElementById('joint-post-text').value = '';
+            status.textContent = '';
+            show('scr-chat');
+        });
+    }
+
     // --- Chat ---
     socket.on('room_history', r => {
         curRoomMeta = r;
@@ -1638,6 +1798,7 @@ img: https://example.com/pic.jpg
             consoleLog('Комната добавлена в избранное.');
         }
         updatePinUI(r.pinned);
+        updateChannelUI();
         show('scr-chat');
     });
 
@@ -1777,6 +1938,10 @@ img: https://example.com/pic.jpg
 
         let replyHtml = '';
         if (m.replyTo) replyHtml = `<div class="reply-ctx" onclick="document.getElementById('m-${m.replyTo.id}')?.scrollIntoView({behavior:'smooth', block:'center'})"><b>${m.replyTo.user}:</b> ${m.replyTo.txt.substring(0,30)}</div>`;
+        let coAuthorsHtml = '';
+        if(Array.isArray(m.coAuthors) && m.coAuthors.length) {
+            coAuthorsHtml = `<div class="msg-coauthors">${tHtml('Совместный пост')} · ${tHtml('Соавторы:')} ${m.coAuthors.map(escapeHtmlClient).join(', ')}</div>`;
+        }
 
         let adminTools = '';
         // В ЛС нет pinned, но есть delete
@@ -1794,6 +1959,7 @@ img: https://example.com/pic.jpg
                            ${userDisplay} <span>${m.time}</span>
                        </div>
                        ${content}
+                       ${coAuthorsHtml}
                        ${!isSys ? `<div class="msg-tools"><button class="btn-small" onclick="startReply('${m.id}', '${m.type==='text'?m.text:'[Файл]'}', '${m.user}')">↩</button>${adminTools}</div>` : ''}`;
         
         d.querySelectorAll('.token-link').forEach(a => {
@@ -1813,7 +1979,7 @@ img: https://example.com/pic.jpg
         if(msg) {
             bar.style.display = 'flex'; 
             document.getElementById('pin-text').innerText = "📌 " + (msg.type === 'text' ? msg.text : t('Файл/Фото'));
-            document.getElementById('unpin-ui').style.display = (me.username === msg.roomOwner || me.isAdmin) ? 'block' : 'none';
+            document.getElementById('unpin-ui').style.display = (me.username === msg.roomOwner || me.isAdmin || (msg.roomAdmins || []).includes(me.username)) ? 'block' : 'none';
         } else { bar.style.display = 'none'; }
     }
 

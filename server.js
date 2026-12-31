@@ -8,7 +8,7 @@ const fetch = require('node-fetch');
 
 const app = express();
 const server = http.createServer(app);
-const io = new Server(server, { maxHttpBufferSize: 5e7 });
+const io = new Server(server, { maxHttpBufferSize: 5e7, pingInterval: 20000, pingTimeout: 30000 });
 
 const DATA_DIR = path.join(__dirname, 'data'), FONTS_DIR = path.join(__dirname, 'fonts'), ROOM_AVA_DIR = path.join(__dirname, 'room_avatars');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR);
@@ -22,7 +22,7 @@ const read = (f) => {
 const write = (f, d) => fs.writeFileSync(path.join(DATA_DIR, f), JSON.stringify(d, null, 2));
 
 const init = (f, d) => { if (!fs.existsSync(path.join(DATA_DIR, f))) write(f, d); };
-init('users.json', []); init('rooms.json', {}); init('clans.json', {}); init('nek_docs.json', []);
+init('users.json', []); init('rooms.json', {}); init('clans.json', {});
 init('items.json', []);
 init('transactions.json', []);
 init('sites.json', {});
@@ -330,11 +330,56 @@ const ensureTeapgBusRoom = () => {
 };
 ensureTeapgBusRoom();
 
+// VOY v5.5: подписчики и со-админы каналов. Заодно убираем следы старого бота «Нек».
+function migrateRoomsForV55() {
+    const rooms = read('rooms.json');
+    if(!rooms || typeof rooms !== 'object' || Array.isArray(rooms)) return;
+    let changed = false;
+    let removedNek = 0;
+    for(const id of Object.keys(rooms)) {
+        const r = rooms[id];
+        if(!r || typeof r !== 'object') continue;
+        if(Array.isArray(r.msgs)) {
+            const filtered = r.msgs.filter(m => !m || m.user !== 'Нек');
+            if(filtered.length !== r.msgs.length) {
+                removedNek += r.msgs.length - filtered.length;
+                r.msgs = filtered;
+                changed = true;
+            }
+        }
+        if(r.pinned && r.pinned.user === 'Нек') {
+            r.pinned = null;
+            changed = true;
+        }
+        if(!Array.isArray(r.admins)) { r.admins = []; changed = true; }
+        if(r.mode === 'channel' && !r.isDm) {
+            if(!Array.isArray(r.subscribers)) { r.subscribers = []; changed = true; }
+            if(r.owner && r.owner !== 'System' && !r.subscribers.includes(r.owner)) {
+                r.subscribers.unshift(r.owner);
+                changed = true;
+            }
+            // Ранее назначенные со-админы тоже считаются подписчиками.
+            for(const adminName of r.admins) {
+                if(adminName && adminName !== r.owner && adminName !== 'System' && !r.subscribers.includes(adminName)) {
+                    r.subscribers.push(adminName);
+                    changed = true;
+                }
+            }
+        }
+    }
+    if(changed) write('rooms.json', rooms);
+    if(removedNek) console.log(`Удалено сообщений бота «Нек»: ${removedNek}`);
+}
+migrateRoomsForV55();
 
-const BOT_NAME = "Нек";
+
 const BOT_VOICE = "\u0413\u041e\u041b\u041e\u0421";
-const HF_API_KEY = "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";
-const HF_MODEL = "mistralai/Mistral-7B-Instruct-v0.2"; // Модель для генерации текста
+const getChannelState = (r) => ({
+    roomId: r.id,
+    owner: r.owner,
+    subscribers: Array.isArray(r.subscribers) ? [...r.subscribers] : [],
+    admins: Array.isArray(r.admins) ? [...r.admins] : []
+});
 const REWARD_SECRET = process.env.REWARD_SECRET || 'local_dev_reward_secret';
 
 app.use('/fonts', express.static(FONTS_DIR));
@@ -629,141 +674,6 @@ const getClansSummary = () => {
     }));
 };
 
-// --- Бот Нек ---
-const getDocs = () => {
-    return read('nek_docs.json');
-};
-
-const addDoc = (title, content, author) => {
-    const docs = getDocs();
-    docs.push({
-        id: Date.now(),
-        title,
-        content,
-        author,
-        createdAt: new Date().toISOString()
-    });
-    write('nek_docs.json', docs);
-    return docs;
-};
-
-const getDocsContext = () => {
-    const docs = getDocs();
-    if(docs.length === 0) return "Документация пока пуста.";
-    return docs.map(d => `[${d.title}] ${d.content}`).join('\n\n');
-};
-
-const getMessengerInfo = () => {
-    return `VOY v5.0 Messenger - мессенджер для неографий (конструируемых письменностей).
-
-Основные функции:
-- Комнаты и личные сообщения
-- Загрузка пользовательских шрифтов (PUA символы)
-- НЕОГРАФИИ: добавление букв как картинок с автоматическим назначением PUA кодов
-- Кланы: группы пользователей
-- Команды: !факт(запрос), !запрет(слово), !админ(пользователь)
-- Со-админы в комнатах
-- Закрепление сообщений
-- Поиск пользователей
-
-Команды бота:
-- "документация" или "доки" - показать документацию
-- "добавить [название]: [содержание]" - добавить запись в документацию
-- Любые вопросы о мессенджере - отвечу на основе документации и знаний о системе.`;
-};
-
-async function callHuggingFaceAPI(prompt, context = '') {
-    try {
-        const systemPrompt = `Ты Нек, бот-документалист мессенджера VOY v5.0. Твоя задача - помогать пользователям разобраться в функциях мессенджера и вести документацию.
-
-${getMessengerInfo()}
-
-Текущая документация:
-${getDocsContext()}
-
-Контекст чата: ${context}
-
-Отвечай кратко и по делу на русском языке. Если вопрос не связан с мессенджером, вежливо скажи, что ты специализируешься на документации мессенджера.`;
-
-        const messages = [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: prompt }
-        ];
-
-        const response = await fetch(`https://api-inference.huggingface.co/models/${HF_MODEL}`, {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${HF_API_KEY}`,
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                inputs: messages.map(m => m.content).join('\n\n'),
-                parameters: {
-                    max_new_tokens: 200,
-                    temperature: 0.7,
-                    return_full_text: false
-                }
-            })
-        });
-
-        if (!response.ok) {
-            // Если модель загружается, попробуем альтернативный подход
-            if (response.status === 503) {
-                console.log('Model is loading, using fallback response');
-                return `Привет! Я Нек, бот-документалист. Сейчас модель загружается. Используйте команды: "документация" для просмотра документации или "добавить [название]: [содержание]" для добавления записи.`;
-            }
-            const errorText = await response.text();
-            console.error('HF API Error:', response.status, errorText);
-            return null;
-        }
-
-        const data = await response.json();
-        let result = null;
-        
-        if (Array.isArray(data) && data.length > 0) {
-            if (data[0].generated_text) {
-                result = data[0].generated_text.trim();
-            } else if (data[0].text) {
-                result = data[0].text.trim();
-            }
-        } else if (data.generated_text) {
-            result = data.generated_text.trim();
-        } else if (data.text) {
-            result = data.text.trim();
-        }
-        
-        // Очистка ответа от лишних частей промпта
-        if (result) {
-            const lines = result.split('\n');
-            result = lines[0].trim();
-            if (result.length > 300) result = result.substring(0, 300) + '...';
-        }
-        
-        return result;
-    } catch (error) {
-        console.error('HF API call failed:', error);
-        return null;
-    }
-}
-
-function shouldRespondToBot(text) {
-    const lower = text.toLowerCase();
-    return lower.includes('нек') || 
-           lower.includes('бот') || 
-           lower.startsWith('!нек') ||
-           lower.includes('документация') ||
-           lower.includes('доки') ||
-           lower.includes('помощь');
-}
-
-function parseDocCommand(text) {
-    const match = text.match(/добавить\s+([^:]+):\s*(.+)/i);
-    if (match) {
-        return { title: match[1].trim(), content: match[2].trim() };
-    }
-    return null;
-}
-
 io.on('connection', (socket) => {
     let me = null;
     let isAdmin = false;
@@ -792,44 +702,67 @@ io.on('connection', (socket) => {
         socket.join('lobby');
     };
 
-    socket.on('register', (d) => {
+    const authReply = (ack) => (data) => { if(typeof ack === 'function') { ack(data); return true; } return false; };
+    const authFail = (socket, reply, message) => {
+        if(!reply({ ok: false, error: message })) socket.emit('error', message);
+    };
+
+    socket.on('register', (d, ack) => {
+        const reply = authReply(ack);
+        const data = d || {};
+        const username = String(data.username || '').trim();
+        const password = String(data.password || '');
+        if(!username || !password) return authFail(socket, reply, 'Введите логин и пароль.');
         const u = read('users.json');
-        if (u.find(x => x.username === d.username)) return socket.emit('error', 'Ник занят!');
-        if (d.username === ADMIN_LOGIN || d.username === 'System') return socket.emit('error', 'Этот ник зарезервирован.');
-        u.push({ username: d.username, password: d.password, bio: "", font: '', avatar: '', banned: false, clan: null, balance: 235, inventory: [] });
+        if (u.find(x => x.username === username)) return authFail(socket, reply, 'Ник занят!');
+        if (username === ADMIN_LOGIN || username === 'System') return authFail(socket, reply, 'Этот ник зарезервирован.');
+        u.push({ username, password, bio: "", font: '', avatar: '', banned: false, clan: null, balance: 235, inventory: [] });
         write('users.json', u); socket.emit('alert', 'Готово! Войдите.');
+        reply({ ok: true });
     });
 
-    socket.on('login', (d) => {
+    socket.on('login', (d, ack) => {
+        const reply = authReply(ack);
+        const data = d || {};
+        const username = String(data.username || '').trim();
+        const password = String(data.password || '');
         let account;
         let admin = false;
-        if (d.username === ADMIN_LOGIN && d.password === ADMIN_PASS) {
+        if (username === ADMIN_LOGIN && password === ADMIN_PASS) {
             account = { username: ADMIN_LOGIN, font: '', avatar: '', bio: 'Системный администратор', clan: null };
             admin = true;
         } else {
             const users = read('users.json');
-            const user = users.find(x => x.username === d.username && x.password === d.password);
-            if (!user) return socket.emit('error', 'Ошибка входа');
-            if (user.banned) return socket.emit('error', 'ВЫ ЗАБАНЕНЫ НАВСЕГДА.');
+            const user = users.find(x => x.username === username && x.password === password);
+            if (!user) return authFail(socket, reply, 'Ошибка входа');
+            if (user.banned) return authFail(socket, reply, 'ВЫ ЗАБАНЕНЫ НАВСЕГДА.');
             if(typeof user.clan === 'undefined') user.clan = null;
             account = user;
         }
 
         const token = createSession(account.username, admin);
         enterAccount(account, admin, token);
+        const safeUser = { ...account, isAdmin: admin, sessionToken: token, language: getUserLanguage(account.username) };
+        delete safeUser.password;
+        reply({ ok: true, user: safeUser });
     });
 
-    // Восстановление входа после обновления страницы или перезапуска приложения.
-    socket.on('resume_session', (rawToken) => {
+    // Восстановление входа после обновления страницы, переключения VPN или перезапуска приложения.
+    socket.on('resume_session', (rawToken, ack) => {
+        const reply = authReply(ack);
+        const fail = () => {
+            socket.emit('auth_failed');
+            reply({ ok: false, error: 'auth_failed' });
+        };
         const session = getSession(rawToken);
-        if (!session) return socket.emit('auth_failed');
+        if (!session) return fail();
 
         let account;
         let admin = false;
         if (session.isAdmin) {
             if (session.username !== ADMIN_LOGIN) {
                 revokeSession(session.token);
-                return socket.emit('auth_failed');
+                return fail();
             }
             account = { username: ADMIN_LOGIN, font: '', avatar: '', bio: 'Системный администратор', clan: null };
             admin = true;
@@ -838,12 +771,12 @@ io.on('connection', (socket) => {
             account = users.find(x => x.username === session.username);
             if (!account) {
                 revokeSession(session.token);
-                return socket.emit('auth_failed');
+                return fail();
             }
             if (account.banned) {
                 revokeSession(session.token);
                 socket.emit('error', 'ВЫ ЗАБАНЕНЫ НАВСЕГДА.');
-                return socket.emit('auth_failed');
+                return fail();
             }
             if (typeof account.clan === 'undefined') account.clan = null;
         }
@@ -854,6 +787,7 @@ io.on('connection', (socket) => {
             write('sessions.json', sessions);
         }
         enterAccount(account, admin, session.token);
+        reply({ ok: true });
     });
 
     socket.on('logout_session', (rawToken) => {
@@ -935,6 +869,7 @@ io.on('connection', (socket) => {
             isDm: false, admins: [], isClosed, token,
             avatar: r[id]?.avatar || null
         };
+        if(d.mode === 'channel') r[id].subscribers = [me.username];
         write('rooms.json', r); 
         ensureRoomBaselines(r[id]);
         emitRoomsToAll(r);
@@ -1070,6 +1005,91 @@ io.on('connection', (socket) => {
         const room = Object.values(rooms).find(x => x.isClosed && candidates.includes(x.token));
         if(!room) return socket.emit('error', 'Закрытая комната по токену не найдена.');
         socket.emit('token_resolved', { id: room.id, token: room.token });
+    });
+
+    // --- Подписки и со-админы каналов ---
+    socket.on('channel_subscribe', (payload, ack) => {
+        const reply = (data) => { if(typeof ack === 'function') ack(data); };
+        if(!me) return reply({ ok: false, error: 'Требуется вход.' });
+        const rooms = read('rooms.json');
+        const r = rooms[String(payload?.roomId || '')];
+        if(!r || r.mode !== 'channel' || r.isDm) return reply({ ok: false, error: 'Канал не найден.' });
+        if(!Array.isArray(r.subscribers)) r.subscribers = [];
+        if(!Array.isArray(r.admins)) r.admins = [];
+        const subscribe = payload?.subscribe !== false;
+        if(subscribe) {
+            if(!r.subscribers.includes(me.username)) r.subscribers.push(me.username);
+        } else {
+            if(r.owner === me.username) return reply({ ok: false, error: 'Владелец канала не может отписаться.' });
+            r.subscribers = r.subscribers.filter(name => name !== me.username);
+            r.admins = r.admins.filter(name => name !== me.username);
+        }
+        write('rooms.json', rooms);
+        emitRoomsToAll(rooms);
+        reply({ ok: true, subscribed: subscribe, channel: getChannelState(r) });
+    });
+
+    socket.on('get_channel_subscribers', (payload, ack) => {
+        const reply = (data) => { if(typeof ack === 'function') ack(data); };
+        if(!me) return reply({ ok: false, error: 'Требуется вход.' });
+        const r = read('rooms.json')[String(payload?.roomId || '')];
+        if(!r || r.mode !== 'channel' || r.isDm) return reply({ ok: false, error: 'Канал не найден.' });
+        reply({ ok: true, channel: getChannelState(r) });
+    });
+
+    socket.on('set_channel_admin', (payload, ack) => {
+        const reply = (data) => { if(typeof ack === 'function') ack(data); };
+        if(!me) return reply({ ok: false, error: 'Требуется вход.' });
+        const rooms = read('rooms.json');
+        const r = rooms[String(payload?.roomId || '')];
+        if(!r || r.mode !== 'channel' || r.isDm) return reply({ ok: false, error: 'Канал не найден.' });
+        if(r.owner !== me.username && !isAdmin) return reply({ ok: false, error: 'Назначать со-админов канала может только владелец.' });
+        if(!Array.isArray(r.subscribers)) r.subscribers = [];
+        if(!Array.isArray(r.admins)) r.admins = [];
+        const targetName = String(payload?.username || '').trim();
+        if(!targetName || targetName === 'System') return reply({ ok: false, error: 'Пользователь не найден.' });
+        if(targetName === r.owner) return reply({ ok: false, error: 'Владелец канала уже управляет каналом.' });
+        if(!r.subscribers.includes(targetName)) return reply({ ok: false, error: 'Со-админом можно назначить только подписчика канала.' });
+        const makeAdmin = payload?.makeAdmin !== false;
+        if(makeAdmin) {
+            if(!r.admins.includes(targetName)) r.admins.push(targetName);
+        } else {
+            r.admins = r.admins.filter(name => name !== targetName);
+        }
+        write('rooms.json', rooms);
+        emitRoomsToAll(rooms);
+        reply({ ok: true, channel: getChannelState(r) });
+    });
+
+    // Совместный пост: владелец или со-админ публикует текст от имени нескольких авторов канала.
+    socket.on('send_channel_post', (payload, ack) => {
+        const reply = (data) => { if(typeof ack === 'function') ack(data); };
+        if(!me) return reply({ ok: false, error: 'Требуется вход.' });
+        const rooms = read('rooms.json');
+        const r = rooms[String(payload?.roomId || '')];
+        if(!r || r.mode !== 'channel' || r.isDm) return reply({ ok: false, error: 'Канал не найден.' });
+        const canPublish = me.username === r.owner || isAdmin || (Array.isArray(r.admins) && r.admins.includes(me.username));
+        if(!canPublish) return reply({ ok: false, error: 'Публиковать посты могут только владелец и со-админы канала.' });
+        const text = String(payload?.text || '').trim();
+        if(!text) return reply({ ok: false, error: 'Введите текст поста.' });
+        if(text.length > 5000) return reply({ ok: false, error: 'Пост слишком длинный (максимум 5000 символов).' });
+        const bannedWord = (Array.isArray(r.bannedWords) ? r.bannedWords : []).find(w => text.toLowerCase().includes(String(w).toLowerCase()));
+        if(bannedWord) return reply({ ok: false, error: `Слово "${bannedWord}" запрещено в этом канале!` });
+        const allowedAuthors = [...new Set([r.owner, ...(Array.isArray(r.admins) ? r.admins : [])].filter(name => name && name !== 'System'))];
+        const coAuthors = Array.isArray(payload?.coAuthors)
+            ? [...new Set(payload.coAuthors.map(name => String(name)).filter(name => name && name !== me.username && allowedAuthors.includes(name)))]
+            : [];
+        if(!coAuthors.length) return reply({ ok: false, error: 'Выберите хотя бы одного соавтора для совместного поста.' });
+        if(!Array.isArray(r.msgs)) r.msgs = [];
+        ensureRoomBaselines(r);
+        const m = createMsg(me.username, me.font, text, 'text', r);
+        m.coAuthors = coAuthors;
+        r.msgs.push(m);
+        if(r.msgs.length > 200) r.msgs.shift();
+        write('rooms.json', rooms);
+        io.to(r.id).emit('new_msg', m);
+        setTimeout(() => emitUnreadCountsToAll(), 0);
+        reply({ ok: true, id: m.id });
     });
 
 
@@ -1338,6 +1358,9 @@ io.on('connection', (socket) => {
                 if(targetName !== ADMIN_LOGIN && !allUsers.some(u => u.username === targetName)) {
                     return socket.emit('error', 'Пользователь не найден.');
                 }
+                if(r.mode === 'channel' && !(Array.isArray(r.subscribers) ? r.subscribers : []).includes(targetName)) {
+                    return socket.emit('error', 'Со-админом канала можно назначить только подписчика. Сначала пользователь должен подписаться на канал.');
+                }
                 
                 if(r.admins.includes(targetName)) return socket.emit('alert', `Пользователь ${targetName} уже является со-админом.`);
                 r.admins.push(targetName);
@@ -1416,8 +1439,8 @@ io.on('connection', (socket) => {
         }
 
         // Стандартная отправка
-        if (r.mode === 'channel' && r.owner !== me.username) {
-            return socket.emit('error', '\u0412 \u043a\u0430\u043d\u0430\u043b\u0435 \u043f\u0438\u0441\u0430\u0442\u044c \u043c\u043e\u0436\u0435\u0442 \u0442\u043e\u043b\u044c\u043a\u043e \u0430\u0432\u0442\u043e\u0440 \u043a\u0430\u043d\u0430\u043b\u0430.');
+        if (r.mode === 'channel' && r.owner !== me.username && !isAdmin && !(Array.isArray(r.admins) && r.admins.includes(me.username))) {
+            return socket.emit('error', 'В канале публиковать посты могут только владелец и со-админы.');
         }
 
         const m = createMsg(me.username, me.font, d.text, d.type, r, d.file, d.replyTo);
@@ -1427,55 +1450,6 @@ io.on('connection', (socket) => {
         
         write('rooms.json', rooms); 
         io.to(d.roomId).emit('new_msg', m);
-        
-        // Обработка бота Нек
-        if(d.type === 'text' && shouldRespondToBot(d.text) && me.username !== BOT_NAME) {
-            setTimeout(async () => {
-                const docCmd = parseDocCommand(d.text);
-                if(docCmd) {
-                    addDoc(docCmd.title, docCmd.content, me.username);
-                    const botMsg = createMsg(BOT_NAME, null, `✅ Добавлена запись в документацию: "${docCmd.title}"`, 'text', r);
-                    r.msgs.push(botMsg);
-                    if(r.msgs.length > 200) r.msgs.shift();
-                    write('rooms.json', rooms);
-                    io.to(d.roomId).emit('new_msg', botMsg);
-                } else if(d.text.toLowerCase().includes('документация') || d.text.toLowerCase().includes('доки')) {
-                    const docs = getDocs();
-                    if(docs.length === 0) {
-                        const botMsg = createMsg(BOT_NAME, null, '📚 Документация пока пуста. Используйте команду "добавить [название]: [содержание]" для добавления записей.', 'text', r);
-                        r.msgs.push(botMsg);
-                        if(r.msgs.length > 200) r.msgs.shift();
-                        write('rooms.json', rooms);
-                        io.to(d.roomId).emit('new_msg', botMsg);
-                    } else {
-                        const docsList = docs.slice(-5).map(d => `• ${d.title}: ${d.content.substring(0, 100)}${d.content.length > 100 ? '...' : ''}`).join('\n');
-                        const botMsg = createMsg(BOT_NAME, null, `📚 Последние записи документации:\n\n${docsList}\n\nВсего записей: ${docs.length}`, 'text', r);
-                        r.msgs.push(botMsg);
-                        if(r.msgs.length > 200) r.msgs.shift();
-                        write('rooms.json', rooms);
-                        io.to(d.roomId).emit('new_msg', botMsg);
-                    }
-                } else {
-                    // Используем Hugging Face API для ответа
-                    const recentMsgs = r.msgs.slice(-5).map(msg => `${msg.user}: ${msg.text}`).join('\n');
-                    const hfResponse = await callHuggingFaceAPI(d.text, recentMsgs);
-                    if(hfResponse) {
-                        const botMsg = createMsg(BOT_NAME, null, hfResponse, 'text', r);
-                        r.msgs.push(botMsg);
-                        if(r.msgs.length > 200) r.msgs.shift();
-                        write('rooms.json', rooms);
-                        io.to(d.roomId).emit('new_msg', botMsg);
-                    } else {
-                        const botMsg = createMsg(BOT_NAME, null, 'Извините, сейчас не могу ответить. Попробуйте позже или используйте команды: "документация", "добавить [название]: [содержание]".', 'text', r);
-                        r.msgs.push(botMsg);
-                        if(r.msgs.length > 200) r.msgs.shift();
-                        write('rooms.json', rooms);
-                        io.to(d.roomId).emit('new_msg', botMsg);
-                    }
-                }
-                emitUnreadCountsToAll();
-            }, 500);
-        }
         
         // Если это ЛС, обновляем списки участников (чтобы чат поднялся наверх или появился)
         if(r.isDm) {
@@ -1893,7 +1867,7 @@ io.on('connection', (socket) => {
 // подключаться с других устройств. Порт и адрес можно переопределить через PORT и HOST.
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
-server.listen(PORT, HOST, () => console.log(`VOY v5.0 Messenger Update running on http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`VOY v5.5 Messenger Update running on http://${HOST}:${PORT}`));
 
 // Фоновый таймер для переключения "прокси-слотов" во время комендантского часа.
 const updateCurfewTimers = () => {
