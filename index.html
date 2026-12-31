@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VOY v5.5.1 | Мессенджер</title>
+    <title>VOY v5.5.2 | Мессенджер</title>
     <link rel="icon" type="image/png" href="/VOY.png">
     <script src="/socket.io/socket.io.js"></script>
     <style>
@@ -145,7 +145,7 @@
 
 <div id="app">
     <div id="scr-auth" class="screen active" style="padding:30px; justify-content: center;">
-        <h1 style="text-align:center; color: var(--primary)"><img src="/VOY.png" alt="VOY" class="voy-logo" style="vertical-align:middle; margin-right:8px">VOY v5.5.1</h1>
+        <h1 style="text-align:center; color: var(--primary)"><img src="/VOY.png" alt="VOY" class="voy-logo" style="vertical-align:middle; margin-right:8px">VOY v5.5.2</h1>
         <input id="au-u" placeholder="Логин">
         <input id="au-p" type="password" placeholder="Пароль">
         <div id="auth-status" role="status" aria-live="polite" style="min-height:20px; margin-bottom:8px; font-size:0.86em; text-align:center; color:var(--muted);"></div>
@@ -619,7 +619,7 @@ img: https://example.com/pic.jpg
                 const collected = collectI18nItems(document.body);
                 if(!collected.items.length) return;
                 applyI18nItems(collected.items);
-                document.title = t('VOY v5.5.1 | Мессенджер');
+                document.title = t('VOY v5.5.2 | Мессенджер');
             }, 70);
         });
         i18nObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
@@ -638,7 +638,7 @@ img: https://example.com/pic.jpg
                 await loadSavedTranslations();
                 const collected = collectI18nItems(document.body);
                 applyI18nItems(collected.items);
-                document.title = t('VOY v5.5.1 | Мессенджер');
+                document.title = t('VOY v5.5.2 | Мессенджер');
                 startI18nObserver();
             } catch (e) {
                 console.warn('Не удалось загрузить перевод интерфейса', e);
@@ -2538,11 +2538,9 @@ img: https://example.com/pic.jpg
         if(me) neoGlyphsCache[me.username] = Array.isArray(neoLetters) ? neoLetters.slice() : [];
         if(syncToServer && me) {
             socket.emit('save_neo_letters', { letters: neoLetters }, (result) => {
-                if(result && result.ok && me && Array.isArray(result.letters)) {
-                    neoLetters = result.letters;
-                    neoGlyphsCache[me.username] = neoLetters.slice();
-                    if(neoStorageKey) localStorage.setItem(neoStorageKey, JSON.stringify(neoLetters));
-                }
+                // Не заменяем локальный список ответом сервера: сервер может
+                // отбросить старую/нестандартную запись, но буква не должна исчезать у автора.
+                if(!result || !result.ok) console.warn('Не удалось синхронизировать свои буквы');
             });
         }
     }
@@ -2563,12 +2561,7 @@ img: https://example.com/pic.jpg
         renderNeoLetters();
         if(JSON.stringify(merged) !== JSON.stringify(serverLetters)) {
             socket.emit('save_neo_letters', { letters: merged }, (result) => {
-                if(result && result.ok && me && Array.isArray(result.letters)) {
-                    neoLetters = result.letters;
-                    neoGlyphsCache[me.username] = neoLetters.slice();
-                    saveNeoLetters(false);
-                    renderNeoLetters();
-                }
+                if(!result || !result.ok) console.warn('Не удалось синхронизировать свои буквы');
             });
         }
         rerenderNeoMessagesForUser(me.username);
@@ -2615,6 +2608,38 @@ img: https://example.com/pic.jpg
             cont.appendChild(d);
         });
     }
+    async function prepareNeoImageData(file) {
+        const raw = await toBase64(file);
+        if(!/^data:image\//i.test(raw)) return raw;
+        const image = await new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => resolve(null);
+            img.src = raw;
+        });
+        if(!image) return raw;
+        const width = image.naturalWidth || image.width;
+        const height = image.naturalHeight || image.height;
+        if(!width || !height) return raw;
+        const maxSide = 512;
+        const scale = Math.min(1, maxSide / width, maxSide / height);
+        if(scale === 1 && raw.length <= 1500000) return raw;
+        try {
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(width * scale));
+            canvas.height = Math.max(1, Math.round(height * scale));
+            const ctx = canvas.getContext('2d');
+            if(!ctx) return raw;
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+            const png = canvas.toDataURL('image/png');
+            if(scale < 1) return png;
+            return png.length < raw.length ? png : raw;
+        } catch(e) {
+            return raw;
+        }
+    }
     async function addNeoLetter() {
         const fileInput = document.getElementById('neo-img');
         const lbIn = document.getElementById('neo-label');
@@ -2632,7 +2657,9 @@ img: https://example.com/pic.jpg
         let next = base;
         if(used.length) next = used[used.length - 1] + 1;
 
-        const imgData = await toBase64(file);
+        // Сжимаем большие картинки в PNG до 512 px: они не упрутся в лимит localStorage
+        // и гарантированно переживут синхронизацию с сервером.
+        const imgData = await prepareNeoImageData(file);
         neoLetters.push({ code: next, label: lb, img: imgData });
         fileInput.value = '';
         lbIn.value = '';

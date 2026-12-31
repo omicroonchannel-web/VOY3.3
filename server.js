@@ -331,7 +331,7 @@ const ensureTeapgBusRoom = () => {
 };
 ensureTeapgBusRoom();
 
-// VOY v5.5.1: подписчики и со-админы каналов. Заодно убираем следы старого бота «Нек».
+// VOY v5.5.2: подписчики и со-админы каналов. Заодно убираем следы старого бота «Нек».
 function migrateRoomsForV55() {
     const rooms = read('rooms.json');
     if(!rooms || typeof rooms !== 'object' || Array.isArray(rooms)) return;
@@ -393,8 +393,11 @@ function sanitizeNeoLetters(raw) {
         const code = Number(item.code);
         const isPua = Number.isInteger(code) && ((code >= 0xE000 && code <= 0xF8FF) || (code >= 0xF0000 && code <= 0xFFFFD) || (code >= 0x100000 && code <= 0x10FFFD));
         if(!isPua || seen.has(code)) continue;
-        const img = (typeof item.img === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(item.img) && item.img.length <= 2000000) ? item.img : null;
-        if(!img) continue;
+        // Не удаляем саму букву из-за нестандартного формата/размера картинки:
+        // сохраняем код и название, даже если изображение пришлось отбросить.
+        // Большие скриншоты тоже принимаем (до ~6 МБ); клиент дополнительно
+        // сжимает новые картинки в PNG до 512 px.
+        const img = (typeof item.img === 'string' && /^data:image\/[a-z0-9.+-]+;base64,/i.test(item.img) && item.img.length <= 8000000) ? item.img : null;
         const label = String(item.label == null ? '' : item.label).trim().slice(0, 80);
         seen.add(code);
         out.push({ code, label, img });
@@ -1583,7 +1586,7 @@ io.on('connection', (socket) => {
         const reply = (data) => { if(typeof ack === 'function') ack(data); };
         if(!me) return reply({ ok: false, error: 'Требуется вход.' });
         const letters = sanitizeNeoLetters(payload?.letters);
-        if(letters.length && JSON.stringify(letters).length > 8_000_000) {
+        if(letters.length && JSON.stringify(letters).length > 24_000_000) {
             return reply({ ok: false, error: 'Набор своих букв слишком большой.' });
         }
         const store = read('neo_letters.json');
@@ -1591,7 +1594,9 @@ io.on('connection', (socket) => {
         if(letters.length) data[me.username] = letters;
         else delete data[me.username];
         write('neo_letters.json', data);
-        io.emit('neo_letters_updated', { username: me.username, letters });
+        // Автор изменения получает ответ в ack и не должен затирать свои локальные буквы:
+        // сервер мог нормализовать старую запись. Остальным клиентам сообщаем обновление.
+        socket.broadcast.emit('neo_letters_updated', { username: me.username, letters });
         reply({ ok: true, letters });
     });
 
@@ -1917,7 +1922,7 @@ io.on('connection', (socket) => {
 // подключаться с других устройств. Порт и адрес можно переопределить через PORT и HOST.
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
-server.listen(PORT, HOST, () => console.log(`VOY v5.5.1 Messenger Update running on http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`VOY v5.5.2 Messenger Update running on http://${HOST}:${PORT}`));
 
 // Фоновый таймер для переключения "прокси-слотов" во время комендантского часа.
 const updateCurfewTimers = () => {
