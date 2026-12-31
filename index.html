@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VOY v5.5.2 | Мессенджер</title>
+    <title>VOY v5.5.3 | Мессенджер</title>
     <link rel="icon" type="image/png" href="/VOY.png">
     <script src="/socket.io/socket.io.js"></script>
     <style>
@@ -145,7 +145,7 @@
 
 <div id="app">
     <div id="scr-auth" class="screen active" style="padding:30px; justify-content: center;">
-        <h1 style="text-align:center; color: var(--primary)"><img src="/VOY.png" alt="VOY" class="voy-logo" style="vertical-align:middle; margin-right:8px">VOY v5.5.2</h1>
+        <h1 style="text-align:center; color: var(--primary)"><img src="/VOY.png" alt="VOY" class="voy-logo" style="vertical-align:middle; margin-right:8px">VOY v5.5.3</h1>
         <input id="au-u" placeholder="Логин">
         <input id="au-p" type="password" placeholder="Пароль">
         <div id="auth-status" role="status" aria-live="polite" style="min-height:20px; margin-bottom:8px; font-size:0.86em; text-align:center; color:var(--muted);"></div>
@@ -619,7 +619,7 @@ img: https://example.com/pic.jpg
                 const collected = collectI18nItems(document.body);
                 if(!collected.items.length) return;
                 applyI18nItems(collected.items);
-                document.title = t('VOY v5.5.2 | Мессенджер');
+                document.title = t('VOY v5.5.3 | Мессенджер');
             }, 70);
         });
         i18nObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
@@ -638,7 +638,7 @@ img: https://example.com/pic.jpg
                 await loadSavedTranslations();
                 const collected = collectI18nItems(document.body);
                 applyI18nItems(collected.items);
-                document.title = t('VOY v5.5.2 | Мессенджер');
+                document.title = t('VOY v5.5.3 | Мессенджер');
                 startI18nObserver();
             } catch (e) {
                 console.warn('Не удалось загрузить перевод интерфейса', e);
@@ -1791,14 +1791,16 @@ img: https://example.com/pic.jpg
         } else {
             chatAva.style.display = 'none';
         }
-        document.getElementById('msgs-cont').innerHTML = '';
+        const msgsCont = document.getElementById('msgs-cont');
+        msgsCont.innerHTML = '';
+        msgsCont.scrollTop = 0;
         cancelReply();
         lastMessageIdInCurrentRoom = r.msgs.length ? (Number(r.msgs[r.msgs.length - 1].id) || 0) : 0;
         unreadDividerId = null;
         const lastReadId = Number(r.lastReadId) || 0;
         const firstUnread = r.msgs.find(m => Number(m.id) > lastReadId && m.user !== me.username);
         if(firstUnread) unreadDividerId = String(firstUnread.id);
-        r.msgs.forEach(addMsg);
+        r.msgs.forEach(m => addMsg(m, true));
         unreadDividerId = null;
         if(lastMessageIdInCurrentRoom > 0) {
             socket.emit('mark_read', { roomId: r.id, lastMessageId: lastMessageIdInCurrentRoom });
@@ -1821,6 +1823,13 @@ img: https://example.com/pic.jpg
         updatePinUI(r.pinned);
         updateChannelUI();
         show('scr-chat');
+        requestAnimationFrame(() => {
+            if(curRoom !== r.id) return;
+            scrollChatToLastRead(lastReadId);
+            setTimeout(() => {
+                if(curRoom === r.id) scrollChatToLastRead(lastReadId);
+            }, 120);
+        });
     });
 
     // Starting DM from profile
@@ -1986,7 +1995,27 @@ img: https://example.com/pic.jpg
         });
     }
 
-    function addMsg(m) {
+    function scrollChatToLastRead(lastReadId) {
+        const c = document.getElementById('msgs-cont');
+        if(!c) return;
+        const messages = [...c.querySelectorAll('.msg')];
+        if(!messages.length) { c.scrollTop = 0; return; }
+        const targetId = Number(lastReadId) || 0;
+        let anchor = null;
+        if(targetId > 0) {
+            for(const el of messages) {
+                const id = Number(el._msg && el._msg.id) || 0;
+                if(id > 0 && id <= targetId) anchor = el;
+                else if(id > targetId) break;
+            }
+        }
+        if(!anchor) anchor = c.querySelector('.unread-divider');
+        if(!anchor) { c.scrollTop = 0; return; }
+        const delta = anchor.getBoundingClientRect().top - c.getBoundingClientRect().top - 8;
+        c.scrollTop = Math.max(0, c.scrollTop + delta);
+    }
+
+    function addMsg(m, fromHistory = false) {
         if(m.userFont) registerUserFont(m.user, m.userFont);
         const c = document.getElementById('msgs-cont');
         if(unreadDividerId && String(m.id) === unreadDividerId && (!me || m.user !== me.username)) {
@@ -2000,6 +2029,7 @@ img: https://example.com/pic.jpg
         }
         const d = document.createElement('div');
         d.id = `m-${m.id}`;
+        d._msg = m;
         
         const isSys = m.user === 'System';
         d.className = `msg ${m.user === me.username ? 'my' : ''} ${isSys ? 'sys' : ''}`;
@@ -2009,7 +2039,6 @@ img: https://example.com/pic.jpg
         if(m.type === 'file') content = `<a href="${m.file}" download="${m.text}">📄 ${m.text}</a>`;
         if(m.type === 'video') content = `<video controls preload=\"metadata\" src=\"${m.file}\"></video>`;
         if(!isSys && m.type === 'text') {
-            d._msg = m;
             content = `<span class="msg-text-content">${buildMessageTextHtml(m.text, m.user, m.userFont)}</span>`;
             if(NEO_PUA_RE.test(m.text)) requestNeoGlyphs(m.user);
         }
@@ -2041,7 +2070,8 @@ img: https://example.com/pic.jpg
                        ${!isSys ? `<div class="msg-tools"><button class="btn-small" onclick="startReply('${m.id}', '${m.type==='text'?m.text:'[Файл]'}', '${m.user}')">↩</button>${adminTools}</div>` : ''}`;
         
         bindTokenLinks(d);
-        c.appendChild(d); c.scrollTop = c.scrollHeight;
+        c.appendChild(d);
+        if(!fromHistory) c.scrollTop = c.scrollHeight;
     }
 
     function delMsg(id) { socket.emit('delete_msg', { roomId: curRoom, msgId: id }); }

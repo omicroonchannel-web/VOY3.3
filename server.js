@@ -331,7 +331,7 @@ const ensureTeapgBusRoom = () => {
 };
 ensureTeapgBusRoom();
 
-// VOY v5.5.2: подписчики и со-админы каналов. Заодно убираем следы старого бота «Нек».
+// VOY v5.5.3: подписчики и со-админы каналов. Заодно убираем следы старого бота «Нек».
 function migrateRoomsForV55() {
     const rooms = read('rooms.json');
     if(!rooms || typeof rooms !== 'object' || Array.isArray(rooms)) return;
@@ -1922,7 +1922,7 @@ io.on('connection', (socket) => {
 // подключаться с других устройств. Порт и адрес можно переопределить через PORT и HOST.
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
-server.listen(PORT, HOST, () => console.log(`VOY v5.5.2 Messenger Update running on http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`VOY v5.5.3 Messenger Update running on http://${HOST}:${PORT}`));
 
 // Фоновый таймер для переключения "прокси-слотов" во время комендантского часа.
 const updateCurfewTimers = () => {
