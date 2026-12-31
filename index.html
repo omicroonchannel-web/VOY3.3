@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VOY v5.5 | Мессенджер</title>
+    <title>VOY v5.5.1 | Мессенджер</title>
     <link rel="icon" type="image/png" href="/VOY.png">
     <script src="/socket.io/socket.io.js"></script>
     <style>
@@ -94,6 +94,10 @@
         .joint-author-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--panel-3); border-radius: 8px; overflow-wrap: anywhere; }
         .joint-author-row input { width: auto; margin: 0; flex: 0 0 auto; }
         .msg-coauthors { margin-top: 4px; font-size: 0.78em; opacity: 0.78; overflow-wrap: anywhere; }
+        .msg-text-content { overflow-wrap: anywhere; }
+        .msg img.neo-inline-glyph { display: inline-block; max-width: 2em; max-height: 1.65em; width: auto; height: auto; margin: 0 0.08em; vertical-align: -0.25em; object-fit: contain; border-radius: 4px; }
+        .neo-pua-char { font-size: 1.3em; line-height: 1; }
+        .neo-missing { display: inline-block; padding: 0 0.35em; border: 1px dashed var(--border-strong); border-radius: 0.3em; font-family: Consolas, monospace; font-size: 0.78em; opacity: 0.75; white-space: nowrap; }
 
         @media (max-width: 520px) {
             #app { max-width: none; border-left: 0; border-right: 0; }
@@ -141,7 +145,7 @@
 
 <div id="app">
     <div id="scr-auth" class="screen active" style="padding:30px; justify-content: center;">
-        <h1 style="text-align:center; color: var(--primary)"><img src="/VOY.png" alt="VOY" class="voy-logo" style="vertical-align:middle; margin-right:8px">VOY v5.5</h1>
+        <h1 style="text-align:center; color: var(--primary)"><img src="/VOY.png" alt="VOY" class="voy-logo" style="vertical-align:middle; margin-right:8px">VOY v5.5.1</h1>
         <input id="au-u" placeholder="Логин">
         <input id="au-p" type="password" placeholder="Пароль">
         <div id="auth-status" role="status" aria-live="polite" style="min-height:20px; margin-bottom:8px; font-size:0.86em; text-align:center; color:var(--muted);"></div>
@@ -477,6 +481,8 @@ img: https://example.com/pic.jpg
     let channelMembersRoom = '';
     let channelMembersData = null;
     let neoLetters = [];
+    let neoGlyphsCache = {};
+    let neoGlyphsRequested = new Set();
     let favoriteRooms = {};
     let latestRooms = {};
     let latestDms = {};
@@ -613,7 +619,7 @@ img: https://example.com/pic.jpg
                 const collected = collectI18nItems(document.body);
                 if(!collected.items.length) return;
                 applyI18nItems(collected.items);
-                document.title = t('VOY v5.5 | Мессенджер');
+                document.title = t('VOY v5.5.1 | Мессенджер');
             }, 70);
         });
         i18nObserver.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: I18N_ATTRS });
@@ -632,7 +638,7 @@ img: https://example.com/pic.jpg
                 await loadSavedTranslations();
                 const collected = collectI18nItems(document.body);
                 applyI18nItems(collected.items);
-                document.title = t('VOY v5.5 | Мессенджер');
+                document.title = t('VOY v5.5.1 | Мессенджер');
                 startI18nObserver();
             } catch (e) {
                 console.warn('Не удалось загрузить перевод интерфейса', e);
@@ -865,13 +871,28 @@ img: https://example.com/pic.jpg
     let curfewState = { active: false, limitBytesPerMinute: 0, proxy: null };
     let serverState = { down: false, message: 'Сервер сейчас недоступен, приносим извинения.' };
 
+    function userFontKey(username) {
+        let hash = 2166136261;
+        for(const ch of String(username || '')) {
+            hash ^= ch.codePointAt(0);
+            hash = Math.imul(hash, 16777619) >>> 0;
+        }
+        return hash.toString(36);
+    }
+    function userFontClass(username) { return `u-font-${userFontKey(username)}`; }
     function registerUserFont(username, fontPath) {
-        if(!fontPath || document.getElementById(`style-${username}`)) return;
+        if(!fontPath) return;
+        const key = userFontKey(username);
+        const cls = userFontClass(username);
+        const styleId = `style-font-${key}`;
+        if(document.getElementById(styleId)) return;
         const style = document.createElement('style');
-        style.id = `style-${username}`;
-        // Пользовательский шрифт используется как fallback для "своих символов",
-        // а основной текст везде остаётся на глобальном шрифте сервиса.
-        style.innerHTML = `@font-face { font-family: 'font_${username}'; src: url('${fontPath}?v=${Date.now()}'); font-display: swap; } .u-font-${username} { font-family: var(--global-font), 'font_${username}'; }`;
+        style.id = styleId;
+        // Пользовательский шрифт применяется только к диапазонам PUA («свои символы»),
+        // обычные буквы остаются на глобальном шрифте. Спецсимволы в имени пользователя
+        // не ломают CSS-селектор, потому что класс строится из стабильного хэша.
+        const fontUrl = String(fontPath).replace(/["'()\\\s]/g, ch => encodeURIComponent(ch));
+        style.innerHTML = `@font-face { font-family: 'voy_font_${key}'; src: url('${fontUrl}?v=${Date.now()}'); font-display: swap; unicode-range: U+E000-F8FF, U+F0000-FFFFD, U+100000-10FFFD; } .${cls} { font-family: 'voy_font_${key}', var(--global-font); }`;
         document.head.appendChild(style);
     }
     const toBase64 = f => new Promise((res, rej) => { const r = new FileReader(); r.readAsDataURL(f); r.onload = () => res(r.result); r.onerror = e => rej(e); });
@@ -1896,6 +1917,75 @@ img: https://example.com/pic.jpg
         return html;
     }
 
+    const NEO_PUA_RE = /[\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/u;
+    const NEO_PUA_GLOBAL_RE = /[\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu;
+
+    function neoGlyphMapFor(username) {
+        const letters = neoGlyphsCache[username];
+        const map = new Map();
+        if(!Array.isArray(letters)) return map;
+        for(const item of letters) {
+            if(!item || typeof item.img !== 'string' || !/^data:image\//i.test(item.img)) continue;
+            const code = Number(item.code);
+            if(Number.isInteger(code)) map.set(code, item);
+        }
+        return map;
+    }
+
+    function requestNeoGlyphs(username) {
+        if(!username || neoGlyphsRequested.has(username)) return;
+        neoGlyphsRequested.add(username);
+        socket.emit('get_neo_letters', { username }, (result) => {
+            if(result && result.ok) {
+                neoGlyphsCache[username] = Array.isArray(result.letters) ? result.letters : [];
+                rerenderNeoMessagesForUser(username);
+            } else {
+                neoGlyphsRequested.delete(username);
+            }
+        });
+    }
+
+    function decorateNeoText(html, username, userFont) {
+        const glyphs = neoGlyphMapFor(username);
+        return html.replace(NEO_PUA_GLOBAL_RE, (ch) => {
+            const code = ch.codePointAt(0);
+            const codeLabel = 'U+' + code.toString(16).toUpperCase();
+            const item = glyphs.get(code);
+            if(item) {
+                const label = item.label || codeLabel;
+                return `<img class="neo-inline-glyph" src="${escapeHtmlClient(item.img)}" alt="${escapeHtmlClient(label)}" title="${escapeHtmlClient(label + ' (' + codeLabel + ')')}">`;
+            }
+            if(userFont) return `<span class="${userFontClass(username)} neo-pua-char" title="${codeLabel}">${ch}</span>`;
+            return `<span class="neo-missing" title="${codeLabel}">${codeLabel}</span>`;
+        });
+    }
+
+    function buildMessageTextHtml(text, username, userFont) {
+        let safe = escapeHtmlClient(text).replace(/\n/g, '<br>');
+        const linked = linkifyTokenText(linkifySiteTokenText(linkifyUrlText(safe)));
+        return decorateNeoText(linked, username, !!userFont);
+    }
+
+    function bindTokenLinks(root) {
+        root.querySelectorAll('.token-link').forEach(a => {
+            a.addEventListener('click', (e) => {
+                e.preventDefault();
+                joinByToken(a.dataset.token);
+            });
+        });
+    }
+
+    function rerenderNeoMessagesForUser(username) {
+        document.querySelectorAll('#msgs-cont .msg').forEach(el => {
+            const m = el._msg;
+            if(!m || m.user !== username || m.type !== 'text') return;
+            const contentEl = el.querySelector('.msg-text-content');
+            if(!contentEl) return;
+            contentEl.innerHTML = buildMessageTextHtml(m.text, m.user, m.userFont);
+            bindTokenLinks(contentEl);
+        });
+    }
+
     function addMsg(m) {
         if(m.userFont) registerUserFont(m.user, m.userFont);
         const c = document.getElementById('msgs-cont');
@@ -1919,21 +2009,9 @@ img: https://example.com/pic.jpg
         if(m.type === 'file') content = `<a href="${m.file}" download="${m.text}">📄 ${m.text}</a>`;
         if(m.type === 'video') content = `<video controls preload=\"metadata\" src=\"${m.file}\"></video>`;
         if(!isSys && m.type === 'text') {
-            const hasPUA = /[\uE000-\uF8FF]/.test(m.text);
-            const safeText = m.text
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;');
-            const safeTextWithBreaks = safeText.replace(/\n/g, '<br>');
-            const safeTextWithUrls = linkifyUrlText(safeTextWithBreaks);
-            const safeTextWithSiteLinks = linkifySiteTokenText(safeTextWithUrls);
-            const safeTextWithTokens = linkifyTokenText(safeTextWithSiteLinks);
-            if(hasPUA) {
-                // Для PUA делаем текст крупнее и не мешаем глобальный шрифт
-                content = `<span class="u-font-${m.user}" style="font-size:1.3em; line-height:1.3;">${safeTextWithTokens}</span>`;
-            } else {
-                content = `<span style="font-family: var(--global-font);">${safeTextWithTokens}</span>`;
-            }
+            d._msg = m;
+            content = `<span class="msg-text-content">${buildMessageTextHtml(m.text, m.user, m.userFont)}</span>`;
+            if(NEO_PUA_RE.test(m.text)) requestNeoGlyphs(m.user);
         }
 
         let replyHtml = '';
@@ -1962,12 +2040,7 @@ img: https://example.com/pic.jpg
                        ${coAuthorsHtml}
                        ${!isSys ? `<div class="msg-tools"><button class="btn-small" onclick="startReply('${m.id}', '${m.type==='text'?m.text:'[Файл]'}', '${m.user}')">↩</button>${adminTools}</div>` : ''}`;
         
-        d.querySelectorAll('.token-link').forEach(a => {
-            a.addEventListener('click', (e) => {
-                e.preventDefault();
-                joinByToken(a.dataset.token);
-            });
-        });
+        bindTokenLinks(d);
         c.appendChild(d); c.scrollTop = c.scrollHeight;
     }
 
@@ -2361,7 +2434,7 @@ img: https://example.com/pic.jpg
                     const label = item.label ? item.label : '';
                     const imgPart = item.img 
                         ? `<img src="${item.img}" style="max-width:100%;max-height:100%;object-fit:contain;border-radius:3px;">` 
-                        : `<span class="u-font-${me ? me.username : ''}" style="font-size:1.2em;">${ch}</span>`;
+                        : `<span class="${me ? userFontClass(me.username) : ''} neo-pua-char" style="font-size:1.2em;">${ch}</span>`;
                     b.innerHTML = imgPart;
                     b.title = label ? `${label} (U+${hex})` : `U+${hex}`;
                     b.onclick = () => {
@@ -2375,7 +2448,7 @@ img: https://example.com/pic.jpg
                 for(let i=0; i<60; i++) {
                     const char = String.fromCharCode(0xE000 + i);
                     const b = document.createElement('div');
-                    b.className = `pua-key u-font-${me ? me.username : ''}`;
+                    b.className = `pua-key ${me ? userFontClass(me.username) : ''}`;
                     b.innerText = char;
                     b.title = `U+${(0xE000 + i).toString(16).toUpperCase()}`;
                     b.onclick = () => {
@@ -2457,11 +2530,62 @@ img: https://example.com/pic.jpg
         } catch(e) {
             neoLetters = [];
         }
+        if(me) neoGlyphsCache[me.username] = Array.isArray(neoLetters) ? neoLetters.slice() : [];
     }
-    function saveNeoLetters() {
+    function saveNeoLetters(syncToServer = true) {
         if(!neoStorageKey) return;
         localStorage.setItem(neoStorageKey, JSON.stringify(neoLetters));
+        if(me) neoGlyphsCache[me.username] = Array.isArray(neoLetters) ? neoLetters.slice() : [];
+        if(syncToServer && me) {
+            socket.emit('save_neo_letters', { letters: neoLetters }, (result) => {
+                if(result && result.ok && me && Array.isArray(result.letters)) {
+                    neoLetters = result.letters;
+                    neoGlyphsCache[me.username] = neoLetters.slice();
+                    if(neoStorageKey) localStorage.setItem(neoStorageKey, JSON.stringify(neoLetters));
+                }
+            });
+        }
     }
+    function mergeNeoLetters(local, remote) {
+        const map = new Map();
+        for(const item of [...(Array.isArray(local) ? local : []), ...(Array.isArray(remote) ? remote : [])]) {
+            if(item && Number.isFinite(Number(item.code))) map.set(Number(item.code), item);
+        }
+        return [...map.values()].sort((a, b) => Number(a.code) - Number(b.code));
+    }
+    socket.on('neo_letters', (payload) => {
+        if(!me) return;
+        const serverLetters = Array.isArray(payload && payload.letters) ? payload.letters : [];
+        const merged = mergeNeoLetters(neoLetters, serverLetters);
+        neoLetters = merged;
+        neoGlyphsCache[me.username] = merged.slice();
+        saveNeoLetters(false);
+        renderNeoLetters();
+        if(JSON.stringify(merged) !== JSON.stringify(serverLetters)) {
+            socket.emit('save_neo_letters', { letters: merged }, (result) => {
+                if(result && result.ok && me && Array.isArray(result.letters)) {
+                    neoLetters = result.letters;
+                    neoGlyphsCache[me.username] = neoLetters.slice();
+                    saveNeoLetters(false);
+                    renderNeoLetters();
+                }
+            });
+        }
+        rerenderNeoMessagesForUser(me.username);
+    });
+    socket.on('neo_letters_updated', (payload) => {
+        if(!payload || !payload.username) return;
+        const username = payload.username;
+        const letters = Array.isArray(payload.letters) ? payload.letters : [];
+        neoGlyphsCache[username] = letters;
+        neoGlyphsRequested.add(username);
+        if(me && username === me.username) {
+            neoLetters = letters;
+            saveNeoLetters(false);
+            renderNeoLetters();
+        }
+        rerenderNeoMessagesForUser(username);
+    });
     function renderNeoLetters() {
         const cont = document.getElementById('neo-list');
         if(!cont) return;

@@ -32,6 +32,7 @@ init('sessions.json', {});
 init('reads.json', {});
 init('preferences.json', {});
 init('translations.json', {});
+init('neo_letters.json', {});
 
 let SUPPORTED_LANGUAGES = [];
 try {
@@ -330,7 +331,7 @@ const ensureTeapgBusRoom = () => {
 };
 ensureTeapgBusRoom();
 
-// VOY v5.5: подписчики и со-админы каналов. Заодно убираем следы старого бота «Нек».
+// VOY v5.5.1: подписчики и со-админы каналов. Заодно убираем следы старого бота «Нек».
 function migrateRoomsForV55() {
     const rooms = read('rooms.json');
     if(!rooms || typeof rooms !== 'object' || Array.isArray(rooms)) return;
@@ -380,6 +381,27 @@ const getChannelState = (r) => ({
     subscribers: Array.isArray(r.subscribers) ? [...r.subscribers] : [],
     admins: Array.isArray(r.admins) ? [...r.admins] : []
 });
+
+// Пользовательские «свои буквы» (НЕОГРАФИИ): картинки для PUA-кодов.
+// Храним их на сервере, чтобы символы одинаково отображались у всех, а не только у автора.
+function sanitizeNeoLetters(raw) {
+    if(!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for(const item of raw) {
+        if(!item || typeof item !== 'object') continue;
+        const code = Number(item.code);
+        const isPua = Number.isInteger(code) && ((code >= 0xE000 && code <= 0xF8FF) || (code >= 0xF0000 && code <= 0xFFFFD) || (code >= 0x100000 && code <= 0x10FFFD));
+        if(!isPua || seen.has(code)) continue;
+        const img = (typeof item.img === 'string' && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(item.img) && item.img.length <= 2000000) ? item.img : null;
+        if(!img) continue;
+        const label = String(item.label == null ? '' : item.label).trim().slice(0, 80);
+        seen.add(code);
+        out.push({ code, label, img });
+        if(out.length >= 300) break;
+    }
+    return out;
+}
 const REWARD_SECRET = process.env.REWARD_SECRET || 'local_dev_reward_secret';
 
 app.use('/fonts', express.static(FONTS_DIR));
@@ -699,6 +721,8 @@ io.on('connection', (socket) => {
         socket.emit('clan_self', getSelfClan(me.username));
         socket.emit('clans_list', getClansSummary());
         socket.emit('unread_counts', getUserUnreadCounts(me.username));
+        const neoStore = read('neo_letters.json');
+        socket.emit('neo_letters', { letters: Array.isArray(neoStore[me.username]) ? neoStore[me.username] : [] });
         socket.join('lobby');
     };
 
@@ -1554,6 +1578,32 @@ io.on('connection', (socket) => {
         }
     });
 
+    // Синхронизация собственных букв-картинок (PUA) между устройствами и пользователями.
+    socket.on('save_neo_letters', (payload, ack) => {
+        const reply = (data) => { if(typeof ack === 'function') ack(data); };
+        if(!me) return reply({ ok: false, error: 'Требуется вход.' });
+        const letters = sanitizeNeoLetters(payload?.letters);
+        if(letters.length && JSON.stringify(letters).length > 8_000_000) {
+            return reply({ ok: false, error: 'Набор своих букв слишком большой.' });
+        }
+        const store = read('neo_letters.json');
+        const data = (store && typeof store === 'object' && !Array.isArray(store)) ? store : {};
+        if(letters.length) data[me.username] = letters;
+        else delete data[me.username];
+        write('neo_letters.json', data);
+        io.emit('neo_letters_updated', { username: me.username, letters });
+        reply({ ok: true, letters });
+    });
+
+    socket.on('get_neo_letters', (payload, ack) => {
+        const reply = (data) => { if(typeof ack === 'function') ack(data); };
+        if(!me) return reply({ ok: false, error: 'Требуется вход.' });
+        const target = String(payload?.username || '');
+        const store = read('neo_letters.json');
+        const letters = target && Array.isArray(store[target]) ? store[target] : [];
+        reply({ ok: true, username: target, letters });
+    });
+
     socket.on('save_font_file', (d) => {
         if(!me || isAdmin) return;
         const name = `pua_${me.username}_${Date.now()}.ttf`, u = read('users.json');
@@ -1867,7 +1917,7 @@ io.on('connection', (socket) => {
 // подключаться с других устройств. Порт и адрес можно переопределить через PORT и HOST.
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
-server.listen(PORT, HOST, () => console.log(`VOY v5.5 Messenger Update running on http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => console.log(`VOY v5.5.1 Messenger Update running on http://${HOST}:${PORT}`));
 
 // Фоновый таймер для переключения "прокси-слотов" во время комендантского часа.
 const updateCurfewTimers = () => {
